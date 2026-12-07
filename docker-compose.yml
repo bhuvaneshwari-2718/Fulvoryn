@@ -1,0 +1,12 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:${FULVORYN_PORT:-3000}:80"
