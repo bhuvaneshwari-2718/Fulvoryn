@@ -1,0 +1,14 @@
+# API
+
+All paths are served through the same Nginx origin. Protected requests send an Authorization bearer token. Roles and ownership are checked on the server.
+
+| Endpoints | Access and behavior |
+| --- | --- |
+| GET `/api/catalog`, `/api/catalog/{sku}`, `/api/catalog/destinations` | Public. Search, category filter, zero-based pagination, product details and supported delivery cities. |
+| POST `/api/auth/register`, `/api/auth/login` | Public, rate limited. Accept email and password. Registration creates customers only. |
+| GET `/api/shop/cart`, PUT `/api/shop/cart/{sku}` | Customer. Quantity zero removes the row. |
+| POST `/api/shop/checkout` | Customer. Accepts a UUID request ID, destination, delivery address and APPROVE or DECLINE sandbox outcome. Retries with the same customer/request ID return the existing order. |
+| GET `/api/shop/orders`, `/api/shop/orders/{id}` | Customer. Returns owned orders, shipment estimates and timeline. |
+| GET `/api/warehouse/tasks`, POST `/api/warehouse/tasks/{id}/advance` | Warehouse manager. Advance requires the current status and an assigned warehouse. |
+| GET `/api/operations/metrics` | Operations manager. Returns live counts grouped by order status. |
+| GET `/api/lab/scenarios`, POST `/api/lab/simulate` | Public. Isolated test fixtures and allocation simulation. |

@@ -1,0 +1,234 @@
+import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, Package, ShoppingBag } from 'lucide-react';
+
+const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+type Session = { token: string; email: string; role: string };
+type Product = { sku: string; name: string; category: string; description: string; price: number };
+type CartLine = { sku: string; name: string; quantity: number; price: number };
+type Order = { id: string; destination: string; status: string; merchandise: number; shipping: number };
+type Shipment = { id: string; city: string; status: string; estimatedDays: number };
+type OrderDetail = { order: Order; shipments: Shipment[]; timeline: string[] };
+type Task = { id: string; city: string; status: string; destination: string };
+type Page = { products: Product[]; matchingProducts: number; pageCount: number };
+type Metric = { status: string; orders: number };
+
+async function request<T>(path: string, token?: string, method = 'GET', body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch('/api/' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.detail || (response.status === 401 ? 'Sign in again to continue.' : `Request failed (HTTP ${response.status}).`));
+  }
+  return response.json();
+}
+
+function Feedback({ error, pending, children }: { error: Error | null; pending: boolean; children: React.ReactNode }) {
+  if (error) return <p className="error" role="alert">{error.message}</p>;
+  if (pending) return <p aria-live="polite">Loading…</p>;
+  return children;
+}
+
+function SignIn({ onSession }: { onSession: (session: Session) => void }) {
+  const [register, setRegister] = useState(false);
+  const action = useMutation({
+    mutationFn: (form: FormData) => request<Session>(
+      register ? 'auth/register' : 'auth/login', undefined, 'POST',
+      { email: form.get('email'), password: form.get('password') },
+    ),
+    onSuccess: onSession,
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    action.mutate(new FormData(event.currentTarget));
+  }
+  return <form className="configuration account-form" onSubmit={submit}>
+    <h2>{register ? 'Create a customer account' : 'Sign in'}</h2>
+    <label>Email<input type="email" name="email" autoComplete="username" required maxLength={254} /></label>
+    <label>Password<input type="password" name="password" minLength={12} maxLength={72}
+      autoComplete={register ? 'new-password' : 'current-password'} required /></label>
+    {action.error && <p className="error" role="alert">{action.error.message}</p>}
+    <button className="primary" disabled={action.isPending}>{register ? 'Create account' : 'Sign in'}</button>
+    <button className="icon" type="button" disabled={action.isPending} onClick={() => { action.reset(); setRegister(!register); }}>
+      {register ? 'Use an existing account' : 'Create a customer account'}
+    </button>
+  </form>;
+}
+
+function Catalog({ add }: { add?: (product: Product) => void }) {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const [page, setPage] = useState(0);
+  const results = useQuery({
+    queryKey: ['catalog', search, category, page],
+    queryFn: () => request<Page>('catalog?' + new URLSearchParams({ search, category, page: String(page) })),
+  });
+  return <section className="results">
+    <h2>Product catalog</h2>
+    <div className="filter-row">
+      <label>Search products<input type="search" value={search} maxLength={100} onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>
+      <label>Category<select value={category} onChange={event => { setCategory(event.target.value); setPage(0); }}>
+        <option value="">All categories</option><option>Carry</option><option>Drinkware</option><option>Stationery</option>
+      </select></label>
+    </div>
+    <Feedback error={results.error} pending={results.isPending}>
+      {results.data?.matchingProducts === 0 && <p>No products match these filters.</p>}
+      <div className="product-grid">
+        {results.data?.products.map(product => <article key={product.sku} className="product">
+          <Package size={22} strokeWidth={1.4} />
+          <p className="muted">{product.category}</p>
+          <h3>{product.name}</h3><p>{product.description}</p>
+          <strong>{money.format(product.price)}</strong>
+          {add && <button className="icon" onClick={() => add(product)}>Add {product.name} to cart</button>}
+        </article>)}
+      </div>
+      {results.data && results.data.pageCount > 1 && <div className="actions">
+        <button className="icon" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous products</button>
+        <button className="icon" disabled={page + 1 === results.data.pageCount} onClick={() => setPage(page + 1)}>Next products</button>
+      </div>}
+    </Feedback>
+  </section>;
+}
+
+function CustomerShop({ session }: { session: Session }) {
+  const client = useQueryClient();
+  const token = session.token;
+  const [selected, setSelected] = useState('');
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const cart = useQuery({ queryKey: ['cart', token], queryFn: () => request<CartLine[]>('shop/cart', token) });
+  const history = useQuery({ queryKey: ['orders', token], queryFn: () => request<Order[]>('shop/orders', token) });
+  const destinations = useQuery({ queryKey: ['destinations'], queryFn: () => request<string[]>('catalog/destinations') });
+  const detail = useQuery({
+    queryKey: ['order', token, selected], queryFn: () => request<OrderDetail>('shop/orders/' + selected, token),
+    enabled: Boolean(selected),
+  });
+  const update = useMutation({
+    mutationFn: ({ sku, quantity }: { sku: string; quantity: number }) => request<CartLine[]>('shop/cart/' + sku, token, 'PUT', { quantity }),
+    onSuccess: data => client.setQueryData(['cart', token], data),
+  });
+  const order = useMutation({
+    mutationFn: (data: FormData) => request<Order>('shop/checkout', token, 'POST', {
+      requestId, destination: data.get('destination'), address: data.get('address'), payment: data.get('payment'),
+    }),
+    onSuccess: result => {
+      setSelected(result.id);
+      setRequestId(crypto.randomUUID());
+      void client.invalidateQueries({ queryKey: ['orders', token] });
+      void client.invalidateQueries({ queryKey: ['cart', token] });
+    },
+  });
+  function add(product: Product) {
+    if (update.isPending || order.isPending) return;
+    const quantity = cart.data?.find(line => line.sku === product.sku)?.quantity ?? 0;
+    update.mutate({ sku: product.sku, quantity: quantity + 1 });
+  }
+  return <>
+    <Catalog add={add} />
+    <section className="results checkout">
+      <h2>Your cart</h2>
+      <Feedback error={cart.error || update.error} pending={cart.isPending}>
+        {!cart.data?.length && <p>Your cart is empty.</p>}
+        {cart.data?.map(line => <div className="cart-line" key={line.sku}>
+          <span>{line.name} · {money.format(line.price)}</span>
+          <label>Quantity <input type="number" min={0} max={99} value={line.quantity} disabled={update.isPending || order.isPending}
+            aria-label={`Quantity for ${line.name}`} onChange={event => {
+              if (event.target.validity.valid && event.target.value !== '') update.mutate({ sku: line.sku, quantity: Number(event.target.value) });
+            }} /></label>
+        </div>)}
+      </Feedback>
+      {!!cart.data?.length && <form className="account-form" onSubmit={event => { event.preventDefault(); order.mutate(new FormData(event.currentTarget)); }}>
+        <h3>Checkout</h3>
+        <label>Destination<select name="destination" required>
+          {destinations.data?.map(city => <option key={city}>{city}</option>)}
+        </select></label>
+        {destinations.error && <p className="error" role="alert">{destinations.error.message}</p>}
+        <label>Delivery address<input name="address" required maxLength={255} autoComplete="street-address" /></label>
+        <label>Sandbox payment<select name="payment"><option value="APPROVE">Approve payment</option><option value="DECLINE">Decline payment</option></select></label>
+        {order.error && <p className="error" role="alert">{order.error.message}</p>}
+        <button className="primary" disabled={order.isPending || update.isPending || !destinations.data?.length}>
+          Submit sandbox checkout <ArrowRight size={16} />
+        </button>
+      </form>}
+    </section>
+    <section className="results orders">
+      <h2>Order history</h2>
+      <Feedback error={history.error} pending={history.isPending}>
+        {!history.data?.length && <p>Orders will appear here after checkout.</p>}
+        {history.data?.map(item => <button className="icon order-button" key={item.id} onClick={() => setSelected(item.id)}>
+          {item.destination} · {item.status.replaceAll('_', ' ')} · {money.format(item.merchandise + item.shipping)}
+        </button>)}
+      </Feedback>
+      {selected && <Feedback error={detail.error} pending={detail.isPending}>
+        {detail.data && <article>
+          <h3>Order details</h3>
+          <p>Order {detail.data.order.id}</p>
+          <p>Status {detail.data.order.status.replaceAll('_', ' ')}</p>
+          <p>Shipping {money.format(detail.data.order.shipping)}</p>
+          <h3>Tracking</h3>
+          {detail.data.shipments.length === 0 && <p>No shipment created.</p>}
+          <ul>{detail.data.shipments.map(shipment => <li key={shipment.id}>
+            {shipment.city} · {shipment.status} · estimated {shipment.estimatedDays} day(s)
+          </li>)}</ul>
+          <h3>Timeline</h3><ol>{detail.data.timeline.map((event, index) => <li key={index}>{event}</li>)}</ol>
+        </article>}
+      </Feedback>}
+    </section>
+  </>;
+}
+
+const nextAction: Record<string, string> = {
+  READY: 'Start picking', PICKING: 'Confirm packing', PACKED: 'Dispatch shipment', DISPATCHED: 'Mark delivered',
+};
+
+function Warehouse({ token }: { token: string }) {
+  const client = useQueryClient();
+  const tasks = useQuery({ queryKey: ['tasks', token], queryFn: () => request<Task[]>('warehouse/tasks', token) });
+  const advance = useMutation({
+    mutationFn: (task: Task) => request<Task[]>('warehouse/tasks/' + task.id + '/advance', token, 'POST', { status: task.status }),
+    onSuccess: data => client.setQueryData(['tasks', token], data),
+  });
+  return <section className="results ops-panel"><h2>Warehouse shipments</h2>
+    <Feedback error={tasks.error} pending={tasks.isPending}>
+      {advance.error && <p className="error" role="alert">{advance.error.message}</p>}
+      {!tasks.data?.length && <p>No shipments are assigned to your warehouse.</p>}
+      {tasks.data?.map(task => <article key={task.id} className="task">
+        <div><strong>{task.city} → {task.destination}</strong><p>{task.status} · {task.id}</p></div>
+        {nextAction[task.status] && <button className="icon" disabled={advance.isPending} onClick={() => advance.mutate(task)}>{nextAction[task.status]}</button>}
+      </article>)}
+    </Feedback>
+  </section>;
+}
+
+function Operations({ token }: { token: string }) {
+  const metrics = useQuery({ queryKey: ['operations', token], queryFn: () => request<Metric[]>('operations/metrics', token) });
+  return <section className="results ops-panel"><h2>Orders by status</h2>
+    <Feedback error={metrics.error} pending={metrics.isPending}>
+      {!metrics.data?.length && <p>No orders have been placed.</p>}
+      <div className="metrics">{metrics.data?.map(metric => <div key={metric.status}>
+        <span>{metric.status.replaceAll('_', ' ')}</span><strong>{metric.orders}</strong>
+      </div>)}</div>
+    </Feedback>
+  </section>;
+}
+
+export function Commerce() {
+  const [session, setSession] = useState<Session>();
+  const client = useQueryClient();
+  const title = session?.role === 'WAREHOUSE_MANAGER' ? 'Warehouse Workspace'
+    : session?.role === 'OPERATIONS_MANAGER' ? 'Operations Control Tower' : 'Fulvoryn Storefront';
+  return <>
+    <section className="hero"><div className="hero-copy">
+      <h1>{title}</h1><p>Every Order. The Optimal Route.</p>
+    </div><ShoppingBag className="hero-network" size={72} strokeWidth={0.9} /></section>
+    <main className="commerce-workspace">
+      {!session ? <><Catalog /><SignIn onSession={setSession} /></> : <>
+        <div className="session"><span>{session.email}</span><button className="icon" onClick={() => { client.clear(); setSession(undefined); }}>Sign out</button></div>
+        {session.role === 'CUSTOMER' && <CustomerShop session={session} />}
+        {session.role === 'WAREHOUSE_MANAGER' && <Warehouse token={session.token} />}
+        {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}
+      </>}
+    </main>
+  </>;
+}

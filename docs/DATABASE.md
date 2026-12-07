@@ -1,0 +1,14 @@
+# Database
+
+MySQL 8.4 and Flyway manage relational integrity. `V1__commerce.sql` defines commerce tables, `V2__catalog.sql` seeds six products and five warehouses, and `V3__outbox.sql` adds the event transport records.
+
+| Relationship | Purpose |
+| --- | --- |
+| Account → cart lines → product | Customer-owned cart, one row per SKU |
+| Account → warehouse assignment → warehouse | Explicit warehouse-manager scope |
+| Warehouse → inventory ← product | One availability counter pair per SKU and hub, checked against invalid reservations |
+| Account → customer order → order lines | Owner, price snapshot, allocation decision and delivery details |
+| Order → shipment → shipment lines | Independent warehouse tasks and line quantities |
+| Order → order event, event outbox, processed event | Actor timeline, retryable delivery and receipt deduplication |
+
+Checkout locks the customer row before touching the cart. It locks the small network inventory in warehouse/SKU order before allocation so simultaneous checkouts cannot plan against the same available units. This intentionally serializes inventory planning on the demo dataset. Money uses decimal values in rupees. Shipment updates lock the parent order first and accept an expected shipment status to reject stale actions.

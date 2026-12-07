@@ -1,0 +1,77 @@
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { mkdir } = require('node:fs/promises');
+const { resolve } = require('node:path');
+
+const url = process.env.FULVORYN_URL || 'http://127.0.0.1:8080';
+const password = process.env.FULVORYN_DEMO_PASSWORD;
+const screenshots = process.env.FULVORYN_SCREENSHOT_DIR;
+
+async function signIn(page, role) {
+  await page.getByLabel('Email', { exact: true }).fill(role + '@fulvoryn.example');
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
+async function main() {
+  assert.ok(password, 'Set FULVORYN_DEMO_PASSWORD to the seeded demo password.');
+  const browser = await chromium.launch({ executablePath: process.env.FULVORYN_CHROMIUM });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(url + '/store');
+    await signIn(page, 'shopper');
+    await page.getByRole('button', { name: 'Add Field backpack to cart' }).click();
+    await page.getByRole('combobox', { name: 'Destination' }).selectOption('Mumbai');
+    await page.getByLabel('Delivery address').fill('Fictional Playwright address');
+    const responsePromise = page.waitForResponse(response =>
+      response.url().endsWith('/api/shop/checkout') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Submit sandbox checkout' }).click();
+    const response = await responsePromise;
+    assert.equal(response.status(), 200);
+    const order = await response.json();
+    assert.equal(order.status, 'CONFIRMED');
+    const trackingResponse = await page.request.post(url + '/api/auth/login', {
+      data: { email: 'shopper@fulvoryn.example', password },
+    });
+    const { token } = await trackingResponse.json();
+    const tracking = await page.request.get(url + '/api/shop/orders/' + order.id, {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const shipment = (await tracking.json()).shipments[0];
+    assert.equal(shipment.city, 'Mumbai');
+    await page.getByRole('heading', { name: 'Tracking' }).waitFor();
+    if (screenshots) {
+      await mkdir(screenshots, { recursive: true });
+      await page.screenshot({ path: resolve(screenshots, 'storefront.png'), fullPage: true });
+    }
+    for (const width of [320, 375, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow at ${width}`);
+    }
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(page, 'warehouse');
+    const task = page.locator('article.task').filter({ hasText: shipment.id });
+    for (const action of ['Start picking', 'Confirm packing', 'Dispatch shipment', 'Mark delivered']) {
+      await task.getByRole('button', { name: action }).click();
+    }
+    await task.getByText(/DELIVERED/).waitFor();
+    if (screenshots) await page.screenshot({ path: resolve(screenshots, 'warehouse.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(page, 'shopper');
+    await page.getByRole('button', { name: /Mumbai · DELIVERED/ }).first().click();
+    await page.getByText('Status DELIVERED', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(page, 'operations');
+    await page.getByRole('heading', { name: 'Orders by status' }).waitFor();
+    await page.getByText('DELIVERED', { exact: true }).waitFor();
+    if (screenshots) await page.screenshot({ path: resolve(screenshots, 'operations.png'), fullPage: true });
+    assert.deepEqual(errors, []);
+    console.log('Commerce browser flow passed: customer checkout, warehouse dispatch and delivery, customer tracking, operations metrics, five widths.');
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

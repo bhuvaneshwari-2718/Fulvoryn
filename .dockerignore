@@ -7,3 +7,13 @@
 !frontend/dist/**
 !infrastructure/
 !infrastructure/nginx.conf
+!backend/pom.xml
+!backend/src/
+!backend/src/**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/
+!frontend/src/**

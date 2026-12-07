@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowRight, Boxes, FlaskConical, MapPin, Network, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Commerce } from './commerce';
 import './style.css';
 
 const products = ['Field backpack', 'Travel organizer', 'Insulated flask'];
@@ -184,13 +185,24 @@ function Lab({ scenarios }: { scenarios: Scenario[] }) {
   </>;
 }
 
-function App() {
+function LabPage() {
   const scenarios = useQuery({ queryKey: ['scenarios'], queryFn: () => api<Scenario[]>('scenarios') });
   return <>
-    <header className="masthead"><span className="brand"><Boxes size={23} /> Fulvoryn</span><span>Fulfilment Lab</span></header>
     {scenarios.data ? <Lab scenarios={scenarios.data} /> : <main className="workspace" aria-live="polite">
       {scenarios.isError ? <p role="alert">{scenarios.error.message} <button onClick={() => scenarios.refetch()}>Retry</button></p> : <p>Loading scenarios…</p>}
     </main>}
+  </>;
+}
+
+function App() {
+  const storefront = window.location.pathname === '/store';
+  return <>
+    <header className="masthead">
+      <span className="brand"><Boxes size={23} /> Fulvoryn</span>
+      <nav aria-label="Fulvoryn"><a href="/store" aria-current={storefront ? 'page' : undefined}>Storefront</a>
+        <a href="/" aria-current={!storefront ? 'page' : undefined}>Fulfilment Lab</a></nav>
+    </header>
+    {storefront ? <Commerce /> : <LabPage />}
   </>;
 }
 

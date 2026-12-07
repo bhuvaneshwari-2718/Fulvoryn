@@ -4,6 +4,8 @@ on: [push, pull_request]
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      FULVORYN_DEMO_PASSWORD: FulvorynLocal2026!
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -21,12 +23,12 @@ jobs:
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
-      - name: Run the browser smoke test
-        run: |
-          java -jar backend/target/fulvoryn-0.1.0.jar --server.port=8090 --server.address=127.0.0.1 &
-          api_pid=$!
-          npm --prefix frontend run preview -- --port 3000 --strictPort &
-          web_pid=$!
-          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --retry 20 --retry-all-errors --retry-delay 1 http://localhost:3000/api/lab/scenarios > /dev/null
-          node frontend/scripts/smoke.cjs
+      - run: docker compose up --build -d --wait --wait-timeout 180
+      - run: node --test frontend/scripts/commerce-api.cjs
+      - run: node frontend/scripts/commerce-browser.cjs
+      - run: FULVORYN_URL=http://127.0.0.1:8080 node frontend/scripts/smoke.cjs
+      - run: bash scripts/verify-events.sh
+      - if: failure()
+        run: docker compose logs --tail 60
+      - if: always()
+        run: docker compose down

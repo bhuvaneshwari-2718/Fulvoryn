@@ -23,34 +23,32 @@ The lab compares six allocation strategies against the same order and five ficti
 - [Desktop walkthrough capture](docs/images/lab-desktop.png)
 - [Mobile walkthrough capture](docs/images/lab-mobile.png)
 
-### Run locally
+## Run with Docker Desktop
 
-With Java 21, Maven 3.9+, and Node.js 24 installed, run these commands from separate terminals at the repository root.
+Use PowerShell from the repository root. Copy the local environment template if you want the demo accounts. The template values are demo-only and the host port binds to loopback.
 
-```sh
-mvn -f backend/pom.xml package
-java -jar backend/target/fulvoryn-0.1.0.jar --server.address=127.0.0.1 --server.port=8090
+```powershell
+Copy-Item .env.example .env
+docker compose up --build -d --wait
 ```
 
-```sh
-cd frontend
-npm ci
-npm run dev -- --port 3000 --strictPort
-```
+Open [http://localhost:8080](http://localhost:8080) **on the same machine that ran Docker**. The root opens the Fulfilment Lab. The Storefront link leads to the catalog and account form. The warehouse and operations demo accounts open their own workspaces after sign-in.
 
-Open `http://localhost:3000`. For Compose, build the backend JAR and frontend distribution first with `mvn -f backend/pom.xml package` and `npm --prefix frontend run build`. Then run `docker compose up --build` to package those artifacts in the Java and Nginx runtime images. Stop any local development server first to free port 3000.
+| Experience | Demo email |
+| --- | --- |
+| Customer | `shopper@fulvoryn.example` |
+| Mumbai warehouse manager | `warehouse@fulvoryn.example` |
+| Operations manager | `operations@fulvoryn.example` |
 
-### Verify
+All three use `FulvorynLocal2026!` with the provided template. The password seeds accounts once. Do not use these demo credentials outside a local installation. MySQL, Redis and Kafka have named volumes. Use `docker compose down` to stop without deleting those data volumes.
 
-```sh
-mvn -B -f backend/pom.xml verify
-npm --prefix frontend run lint
-npm --prefix frontend run build
-npm --prefix frontend audit
-```
+Cloud loopback addresses are internal to the cloud machine. This Cloud environment advertises SSH and has no configured HTTP preview. A hosted cloud link requires an HTTP preview for the app port in **Edit Environment → HTTP Previews** and a listener reachable on that port.
 
-With both services running, install the browser with `cd frontend && npx playwright install chromium`, then run `npm run smoke` from that directory. Set `FULVORYN_CHROMIUM` to use installed Chromium or `FULVORYN_SCREENSHOT_DIR` to keep browser captures.
+## Verify
 
-### Current scope
+- Backend: `mvn -B -f backend/pom.xml verify`.
+- Frontend: `npm --prefix frontend ci`, then `npm --prefix frontend run lint` and `npm --prefix frontend run build`.
+- From the root, set `FULVORYN_DEMO_PASSWORD` for the test process and run `node --test frontend/scripts/commerce-api.cjs` against a fresh, disposable demo database. The tests create orders and consume inventory.
+- Install Chromium with `cd frontend; npx playwright install chromium`, then run `node scripts/commerce-browser.cjs` from that directory. Set `FULVORYN_URL` to override the default local Docker URL, `FULVORYN_CHROMIUM` for existing Chromium, and `FULVORYN_SCREENSHOT_DIR` to save captures.
 
-This branch implements the isolated Fulfilment Lab. Checkout, persistence, role-based access and the other application workspaces are pending. The fixture inventory and estimated rates represent a fictional network.
+See [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md), [API](docs/API.md), [interview guide](docs/INTERVIEW_GUIDE.md), and [continuation checklist](docs/IMPLEMENTATION.md).
