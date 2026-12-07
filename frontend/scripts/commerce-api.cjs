@@ -4,6 +4,7 @@ const { test } = require('node:test');
 
 const base = process.env.FULVORYN_URL || 'http://127.0.0.1:8080';
 const password = process.env.FULVORYN_DEMO_PASSWORD;
+let unassignedShipment;
 
 async function api(path, { token, method = 'GET', body, status = 200 } = {}) {
   const response = await fetch(base + '/api/' + path, {
@@ -62,6 +63,8 @@ test('decline restores inventory, successful checkout splits, replay does not du
   assert.equal((await checkout(user, 'APPROVE', 200, idempotencyKey)).id, approved.id);
   const order = await api('shop/orders/' + approved.id, { token: user });
   assert.ok(order.shipments.length > 1);
+  unassignedShipment = order.shipments.find(shipment => shipment.city !== 'Mumbai');
+  assert.ok(unassignedShipment);
   assert.deepEqual(await api('shop/cart', { token: user }), []);
 });
 
@@ -77,12 +80,33 @@ test('concurrent checkouts cannot oversell the same network stock', async () => 
   assert.deepEqual(requests.map(response => response.status).sort(), [200, 409]);
 });
 
-test('warehouse scope rejects an unassigned task identifier', async () => {
+test('warehouse scope rejects another warehouse’s existing shipment', async () => {
   assert.ok(password, 'Set FULVORYN_DEMO_PASSWORD for the demo warehouse account.');
   const manager = await api('auth/login', { method: 'POST', body: { email: 'warehouse@fulvoryn.example', password } });
   const tasks = await api('warehouse/tasks', { token: manager.token });
   assert.ok(tasks.every(task => task.city === 'Mumbai'));
-  await api('warehouse/tasks/' + randomUUID() + '/advance', {
+  assert.ok(unassignedShipment);
+  assert.ok(!tasks.some(task => task.id === unassignedShipment.id));
+  await api('warehouse/tasks/' + unassignedShipment.id + '/advance', {
     token: manager.token, method: 'POST', body: { status: 'READY' }, status: 404,
   });
+});
+
+test('administrator adjustment is scoped, atomic and auditable', async () => {
+  const user = await customer();
+  await api('admin/inventory', { token: user, status: 403 });
+  const admin = await api('auth/login', { method: 'POST', body: { email: 'admin@fulvoryn.example', password } });
+  const token = admin.token;
+  const rows = await api('admin/inventory', { token });
+  const stock = rows.find(row => row.city === 'Delhi' && row.sku === 'JOURNAL-01');
+  assert.ok(stock);
+  const uri = 'admin/inventory/' + stock.warehouse + '/' + stock.sku;
+  const body = { expectedQuantity: stock.onHand, quantity: stock.onHand > 3 ? 3 : 4, reason: 'Integration stock count' };
+  await api(uri, { token, method: 'PUT', body, status: 204 });
+  await api(uri, { token, method: 'PUT', body, status: 409 });
+  const audit = await api('admin/inventory/audit', { token });
+  assert.deepEqual([audit[0].sku, audit[0].previousQuantity, audit[0].newQuantity, audit[0].reason],
+    [stock.sku, stock.onHand, body.quantity, body.reason]);
+  const low = await api('admin/inventory?lowOnly=true', { token });
+  assert.equal(low.some(row => row.warehouse === stock.warehouse && row.sku === stock.sku), body.quantity <= 3);
 });

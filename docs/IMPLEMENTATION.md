@@ -5,15 +5,16 @@
 - [x] Add persistent cart, shared multi-warehouse allocation, synchronous sandbox checkout and immediate reservation compensation.
 - [x] Add assigned warehouse picking, packing, dispatch and delivery, customer tracking and database-backed order counts.
 - [x] Add Redis authentication throttling, a Kafka outbox publisher and a deduplicating event inbox.
+- [x] Add the administrative inventory view, low-stock filter and audited stock adjustment.
 - [x] Configure the five-service Compose stack, reverse proxy and health checks.
 
 ## Remaining acceptance work
 
 | Area | Outstanding work |
 | --- | --- |
-| Security | Durable signing-key configuration and rotation, refresh-token lifecycle, server-side logout and session revocation, admin endpoints, full security test matrix, and trusted per-client proxy rate limits for hosted use. |
+| Security | Durable signing-key configuration and rotation, refresh-token lifecycle, server-side logout and session revocation, remaining admin endpoints, full security test matrix, and trusted per-client proxy rate limits for hosted use. |
 | Catalog and customer experiences | Add 30 products, variants, photography, product detail route, wishlist, address management, delivery previews, profile, cancellation, returns and refund pages. |
 | Payments and inventory | Introduce a provider interface and separate transaction ledger. Add asynchronous reservation expiry, timeout/reconciliation, cancellation compensation, partial refund and return workflows, inventory audit/movements, transfers and low-stock alerts. |
-| Operations, Warehouse and Admin | Extend operations beyond order counts and warehouse beyond shipment tasks. Add detailed order and shipment search, candidate and policy inspection, changeable/versioned policies, dashboard drill-downs, inventory and transfer workspaces, and the full Administration Console. |
+| Operations, Warehouse and Admin | Extend operations beyond order counts and warehouse beyond shipment tasks. Add detailed order and shipment search, candidate and policy inspection, changeable/versioned policies, dashboard drill-downs, inventory and transfer workspaces, and the remaining Administration Console modules. |
 | Kafka and auditing | Add dedicated dead-letter topic, configurable retry tiers, operational alert consumers, richer actor and correlation metadata, replay tooling and failure-injection tests. |
 | Lab and release | Add service-level constraints and individual score breakdowns, expanded charts, OpenAPI, full JUnit integration and frontend component suites, role-wide accessibility review and browser coverage, Java dependency audit, Windows Docker Desktop verification, and a PR after acceptance. |

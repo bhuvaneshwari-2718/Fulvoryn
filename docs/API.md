@@ -11,4 +11,5 @@ All paths are served through the same Nginx origin. Protected requests send an A
 | GET `/api/shop/orders`, `/api/shop/orders/{id}` | Customer. Returns owned orders, shipment estimates and timeline. |
 | GET `/api/warehouse/tasks`, POST `/api/warehouse/tasks/{id}/advance` | Warehouse manager. Advance requires the current status and an assigned warehouse. |
 | GET `/api/operations/metrics` | Operations manager. Returns live counts grouped by order status. |
+| GET `/api/admin/inventory`, GET `/api/admin/inventory/audit`, PUT `/api/admin/inventory/{warehouse}/{sku}` | Administrator. Query inventory and low-stock rows, inspect stock adjustments, and adjust counts with an expected previous quantity and a reason. |
 | GET `/api/lab/scenarios`, POST `/api/lab/simulate` | Public. Isolated test fixtures and allocation simulation. |

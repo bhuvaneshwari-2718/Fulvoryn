@@ -32,13 +32,14 @@ Copy-Item .env.example .env
 docker compose up --build -d --wait
 ```
 
-Open [http://localhost:8080](http://localhost:8080) **on the same machine that ran Docker**. The root opens the Fulfilment Lab. The Storefront link leads to the catalog and account form. The warehouse and operations demo accounts open their own workspaces after sign-in.
+Open [http://localhost:8080](http://localhost:8080) **on the same machine that ran Docker**. The root opens the Fulfilment Lab. The Storefront link leads to the catalog and account form. The warehouse, operations and administrator demo accounts open their own workspaces after sign-in.
 
 | Experience | Demo email |
 | --- | --- |
 | Customer | `shopper@fulvoryn.example` |
 | Mumbai warehouse manager | `warehouse@fulvoryn.example` |
 | Operations manager | `operations@fulvoryn.example` |
+| Administrator | `admin@fulvoryn.example` |
 
 All three use `FulvorynLocal2026!` with the provided template. The password seeds accounts once. Do not use these demo credentials outside a local installation. MySQL, Redis and Kafka have named volumes. Use `docker compose down` to stop without deleting those data volumes.
 
@@ -52,3 +53,9 @@ Cloud loopback addresses are internal to the cloud machine. This Cloud environme
 - Install Chromium with `cd frontend; npx playwright install chromium`, then run `node scripts/commerce-browser.cjs` from that directory. Set `FULVORYN_URL` to override the default local Docker URL, `FULVORYN_CHROMIUM` for existing Chromium, and `FULVORYN_SCREENSHOT_DIR` to save captures.
 
 See [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md), [API](docs/API.md), [interview guide](docs/INTERVIEW_GUIDE.md), and [continuation checklist](docs/IMPLEMENTATION.md).
+
+## Verified captures
+
+[Storefront](docs/images/storefront.png) · [Warehouse](docs/images/warehouse.png) · [Operations](docs/images/operations.png) · [Administration](docs/images/administration.png)
+
+The restricted cloud Docker builder could not resolve Maven Central while building inside a container. The cloud verification built artifacts on the host, then ran the same five services with `FULVORYN_BUILD_TARGET=prebuilt`. Windows Docker Desktop was not available in this environment.

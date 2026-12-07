@@ -67,8 +67,18 @@ async function main() {
     await page.getByRole('heading', { name: 'Orders by status' }).waitFor();
     await page.getByText('DELIVERED', { exact: true }).waitFor();
     if (screenshots) await page.screenshot({ path: resolve(screenshots, 'operations.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(page, 'admin');
+    await page.getByRole('heading', { name: 'Inventory control' }).waitFor();
+    await page.getByRole('button', { name: 'Adjust Field journal in Chennai' }).click();
+    const count = page.getByLabel('New stock count');
+    await count.fill(String(Number(await count.inputValue()) + 1));
+    await page.getByLabel('Adjustment reason').fill('Verified physical count');
+    await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await page.getByText(/Verified physical count/).first().waitFor();
+    if (screenshots) await page.screenshot({ path: resolve(screenshots, 'administration.png'), fullPage: true });
     assert.deepEqual(errors, []);
-    console.log('Commerce browser flow passed: customer checkout, warehouse dispatch and delivery, customer tracking, operations metrics, five widths.');
+    console.log('Commerce browser flow passed: customer checkout, warehouse dispatch and delivery, customer tracking, operations metrics, admin inventory adjustment, five widths.');
   } finally {
     await browser.close();
   }

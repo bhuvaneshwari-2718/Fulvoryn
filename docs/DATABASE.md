@@ -1,6 +1,6 @@
 # Database
 
-MySQL 8.4 and Flyway manage relational integrity. `V1__commerce.sql` defines commerce tables, `V2__catalog.sql` seeds six products and five warehouses, and `V3__outbox.sql` adds the event transport records.
+MySQL 8.4 and Flyway manage relational integrity. `V1__commerce.sql` defines commerce tables, `V2__catalog.sql` seeds six products and five warehouses, and `V3__outbox.sql` adds the event transport records. `V4__inventory_audit.sql` records an administrator’s stock changes with the actor and reason.
 
 | Relationship | Purpose |
 | --- | --- |

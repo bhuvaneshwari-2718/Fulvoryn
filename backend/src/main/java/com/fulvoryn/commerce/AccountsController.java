@@ -111,6 +111,7 @@ class DemoAccounts {
             seed(db, "shopper@fulvoryn.example", "CUSTOMER", hash);
             seed(db, "warehouse@fulvoryn.example", "WAREHOUSE_MANAGER", hash);
             seed(db, "operations@fulvoryn.example", "OPERATIONS_MANAGER", hash);
+            seed(db, "admin@fulvoryn.example", "ADMIN", hash);
             db.sql("""
                 insert into warehouse_assignment (account_id, warehouse_id)
                 select id, 4 from account where email = 'warehouse@fulvoryn.example' and role = 'WAREHOUSE_MANAGER'

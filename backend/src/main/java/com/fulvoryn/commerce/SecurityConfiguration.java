@@ -20,7 +20,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
-class SecurityConfiguration {
+public class SecurityConfiguration {
     static final String ISSUER = "fulvoryn";
 
     @Bean
@@ -64,6 +64,7 @@ class SecurityConfiguration {
                 .requestMatchers("/api/shop/**").hasRole("CUSTOMER")
                 .requestMatchers("/api/warehouse/**").hasRole("WAREHOUSE_MANAGER")
                 .requestMatchers("/api/operations/**").hasRole("OPERATIONS_MANAGER")
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().denyAll())
             .oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
             .build();

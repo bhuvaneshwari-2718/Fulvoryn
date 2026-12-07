@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Package, ShoppingBag } from 'lucide-react';
+import { Administration } from './admin';
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 type Session = { token: string; email: string; role: string };
@@ -22,6 +23,7 @@ async function request<T>(path: string, token?: string, method = 'GET', body?: u
     const error = await response.json().catch(() => null);
     throw new Error(error?.detail || (response.status === 401 ? 'Sign in again to continue.' : `Request failed (HTTP ${response.status}).`));
   }
+  if (response.status === 204) return undefined as T;
   return response.json();
 }
 
@@ -217,7 +219,8 @@ export function Commerce() {
   const [session, setSession] = useState<Session>();
   const client = useQueryClient();
   const title = session?.role === 'WAREHOUSE_MANAGER' ? 'Warehouse Workspace'
-    : session?.role === 'OPERATIONS_MANAGER' ? 'Operations Control Tower' : 'Fulvoryn Storefront';
+    : session?.role === 'OPERATIONS_MANAGER' ? 'Operations Control Tower'
+      : session?.role === 'ADMIN' ? 'Administration Console' : 'Fulvoryn Storefront';
   return <>
     <section className="hero"><div className="hero-copy">
       <h1>{title}</h1><p>Every Order. The Optimal Route.</p>
@@ -228,6 +231,7 @@ export function Commerce() {
         {session.role === 'CUSTOMER' && <CustomerShop session={session} />}
         {session.role === 'WAREHOUSE_MANAGER' && <Warehouse token={session.token} />}
         {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}
+        {session.role === 'ADMIN' && <Administration token={session.token} request={request} />}
       </>}
     </main>
   </>;
