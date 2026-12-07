@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Package, ShoppingBag } from 'lucide-react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { Administration } from './admin';
+import { CatalogPhoto } from './catalog-photo';
+import { CustomerSettings, ProductDetails, ProductLink, type Address, type Product } from './customer';
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 type Session = { token: string; email: string; role: string };
-type Product = { sku: string; name: string; category: string; description: string; price: number };
 type CartLine = { sku: string; name: string; quantity: number; price: number };
 type Order = { id: string; destination: string; status: string; merchandise: number; shipping: number };
 type Shipment = { id: string; city: string; status: string; estimatedDays: number };
@@ -59,7 +60,10 @@ function SignIn({ onSession }: { onSession: (session: Session) => void }) {
   </form>;
 }
 
-function Catalog({ add }: { add?: (product: Product) => void }) {
+function Catalog({ add, navigate, wish, wishes = [] }: {
+  add?: (product: Product) => void; navigate: (sku: string) => void;
+  wish?: (sku: string, remove: boolean) => void; wishes?: Product[];
+}) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(0);
@@ -79,11 +83,14 @@ function Catalog({ add }: { add?: (product: Product) => void }) {
       {results.data?.matchingProducts === 0 && <p>No products match these filters.</p>}
       <div className="product-grid">
         {results.data?.products.map(product => <article key={product.sku} className="product">
-          <Package size={22} strokeWidth={1.4} />
+          <CatalogPhoto sku={product.sku} name={product.name} />
           <p className="muted">{product.category}</p>
-          <h3>{product.name}</h3><p>{product.description}</p>
+          <h3><ProductLink sku={product.sku} navigate={navigate}>{product.name}</ProductLink></h3><p>{product.description}</p>
           <strong>{money.format(product.price)}</strong>
           {add && <button className="icon" onClick={() => add(product)}>Add {product.name} to cart</button>}
+          {wish && <button className="icon" onClick={() => wish(product.sku, wishes.some(item => item.sku === product.sku))}>
+            {wishes.some(item => item.sku === product.sku) ? 'Remove from wishlist' : 'Save to wishlist'} · {product.name}
+          </button>}
         </article>)}
       </div>
       {results.data && results.data.pageCount > 1 && <div className="actions">
@@ -94,10 +101,20 @@ function Catalog({ add }: { add?: (product: Product) => void }) {
   </section>;
 }
 
-function CustomerShop({ session }: { session: Session }) {
+function CustomerShop({ session, product, navigate }: { session: Session; product: string; navigate: (sku: string) => void }) {
   const client = useQueryClient();
   const token = session.token;
   const [selected, setSelected] = useState('');
+  const [settings, setSettings] = useState(false);
+  const [destination, setDestination] = useState('');
+  const [street, setStreet] = useState('');
+  const addresses = useQuery({ queryKey: ['addresses', token], queryFn: () => request<Address[]>('shop/addresses', token) });
+  const wishes = useQuery({ queryKey: ['wishlist', token], queryFn: () => request<Product[]>('shop/wishlist', token) });
+  const wish = useMutation({
+    mutationFn: ({ sku, remove }: { sku: string; remove: boolean }) =>
+      request<void>('shop/wishlist/' + sku, token, remove ? 'DELETE' : 'PUT'),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['wishlist', token] }); },
+  });
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const cart = useQuery({ queryKey: ['cart', token], queryFn: () => request<CartLine[]>('shop/cart', token) });
   const history = useQuery({ queryKey: ['orders', token], queryFn: () => request<Order[]>('shop/orders', token) });
@@ -127,7 +144,20 @@ function CustomerShop({ session }: { session: Session }) {
     update.mutate({ sku: product.sku, quantity: quantity + 1 });
   }
   return <>
-    <Catalog add={add} />
+    {product ? <ProductDetails sku={product} request={request} add={add} back={() => navigate('')} />
+      : <Catalog add={add} navigate={navigate} wishes={wishes.data}
+        wish={(sku, remove) => { if (!wish.isPending) wish.mutate({ sku, remove }); }} />}
+    <section className="results customer-settings">
+      <h2>Wishlist</h2>
+      {(wishes.error || wish.error) && <p className="error" role="alert">{(wishes.error || wish.error)?.message}</p>}
+      {!wishes.data?.length && <p>No saved products yet.</p>}
+      {wishes.data?.map(item => <article className="task" key={item.sku}>
+        <ProductLink sku={item.sku} navigate={navigate}>{item.name}</ProductLink>
+        <button className="icon" disabled={wish.isPending} onClick={() => wish.mutate({ sku: item.sku, remove: true })}>Remove {item.name}</button>
+      </article>)}
+      <button className="icon" aria-expanded={settings} onClick={() => setSettings(!settings)}>Profile and saved addresses</button>
+    </section>
+    {settings && <CustomerSettings token={token} request={request} cities={destinations.data || []} />}
     <section className="results checkout">
       <h2>Your cart</h2>
       <Feedback error={cart.error || update.error} pending={cart.isPending}>
@@ -142,11 +172,18 @@ function CustomerShop({ session }: { session: Session }) {
       </Feedback>
       {!!cart.data?.length && <form className="account-form" onSubmit={event => { event.preventDefault(); order.mutate(new FormData(event.currentTarget)); }}>
         <h3>Checkout</h3>
-        <label>Destination<select name="destination" required>
+        {!!addresses.data?.length && <label>Use saved address<select defaultValue="" onChange={event => {
+          const address = addresses.data?.find(item => item.id === event.target.value);
+          if (address) { setDestination(address.city); setStreet(address.address); }
+        }}><option value="">Enter manually</option>
+          {addresses.data.map(address => <option key={address.id} value={address.id}>{address.label}</option>)}
+        </select></label>}
+        <label>Destination<select name="destination" value={destination || destinations.data?.[0] || ''}
+          onChange={event => setDestination(event.target.value)} required>
           {destinations.data?.map(city => <option key={city}>{city}</option>)}
         </select></label>
         {destinations.error && <p className="error" role="alert">{destinations.error.message}</p>}
-        <label>Delivery address<input name="address" required maxLength={255} autoComplete="street-address" /></label>
+        <label>Delivery address<input name="address" value={street} onChange={event => setStreet(event.target.value)} required maxLength={255} autoComplete="street-address" /></label>
         <label>Sandbox payment<select name="payment"><option value="APPROVE">Approve payment</option><option value="DECLINE">Decline payment</option></select></label>
         {order.error && <p className="error" role="alert">{order.error.message}</p>}
         <button className="primary" disabled={order.isPending || update.isPending || !destinations.data?.length}>
@@ -215,7 +252,22 @@ function Operations({ token }: { token: string }) {
   </section>;
 }
 
+function routeProduct() {
+  const match = /^\/store\/products\/([A-Za-z0-9-]+)$/.exec(window.location.pathname);
+  return match?.[1] || '';
+}
+
 export function Commerce() {
+  const [product, setProduct] = useState(routeProduct);
+  useEffect(() => {
+    const routeChanged = () => setProduct(routeProduct());
+    window.addEventListener('popstate', routeChanged);
+    return () => window.removeEventListener('popstate', routeChanged);
+  }, []);
+  function navigate(sku: string) {
+    window.history.pushState(null, '', sku ? '/store/products/' + encodeURIComponent(sku) : '/store');
+    setProduct(sku);
+  }
   const [session, setSession] = useState<Session>();
   const client = useQueryClient();
   const title = session?.role === 'WAREHOUSE_MANAGER' ? 'Warehouse Workspace'
@@ -226,9 +278,9 @@ export function Commerce() {
       <h1>{title}</h1><p>Every Order. The Optimal Route.</p>
     </div><ShoppingBag className="hero-network" size={72} strokeWidth={0.9} /></section>
     <main className="commerce-workspace">
-      {!session ? <><Catalog /><SignIn onSession={setSession} /></> : <>
+      {!session ? <>{product ? <ProductDetails sku={product} request={request} back={() => navigate('')} /> : <Catalog navigate={navigate} />}<SignIn onSession={setSession} /></> : <>
         <div className="session"><span>{session.email}</span><button className="icon" onClick={() => { client.clear(); setSession(undefined); }}>Sign out</button></div>
-        {session.role === 'CUSTOMER' && <CustomerShop session={session} />}
+        {session.role === 'CUSTOMER' && <CustomerShop session={session} product={product} navigate={navigate} />}
         {session.role === 'WAREHOUSE_MANAGER' && <Warehouse token={session.token} />}
         {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}
         {session.role === 'ADMIN' && <Administration token={session.token} request={request} />}

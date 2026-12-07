@@ -195,7 +195,7 @@ function LabPage() {
 }
 
 function App() {
-  const storefront = window.location.pathname === '/store';
+  const storefront = window.location.pathname === '/store' || window.location.pathname.startsWith('/store/products/');
   return <>
     <header className="masthead">
       <span className="brand"><Boxes size={23} /> Fulvoryn</span>

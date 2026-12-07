@@ -12,6 +12,7 @@ public class Product {
     private String category;
     private String description;
     private BigDecimal price;
+    private String familySku;
 
     protected Product() {}
 

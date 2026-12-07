@@ -70,3 +70,10 @@ tr.selected{background:#f3e6d9}
 .cart-line input{width:80px}
 .orders .order-button{margin-top:8px}
 @media(max-width:760px){.commerce-workspace{grid-template-columns:1fr}.product-grid{grid-template-columns:1fr}}
+.product-detail{display:grid;gap:12px}
+.product-detail>.icon,.product-detail>.primary{justify-self:start}
+.product a,.customer-settings a{color:#193c2c;text-underline-offset:3px}
+.customer-settings .account-form{margin-top:12px}
+.customer-settings>.icon{margin-top:12px}
+.catalog-photo{aspect-ratio:1;border-radius:5px;background-color:#efe8dc;background-repeat:no-repeat;background-size:300% 200%;width:100%}
+.product-detail .catalog-photo{max-width:460px}

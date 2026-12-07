@@ -32,7 +32,7 @@ Copy-Item .env.example .env
 docker compose up --build -d --wait
 ```
 
-Open [http://localhost:8080](http://localhost:8080) **on the same machine that ran Docker**. The root opens the Fulfilment Lab. The Storefront link leads to the catalog and account form. The warehouse, operations and administrator demo accounts open their own workspaces after sign-in.
+Open [http://localhost:8080](http://localhost:8080) **on the same machine that ran Docker**. The root opens the Fulfilment Lab. The Storefront has 30 products with original catalog imagery, variant detail pages, and customer wishlist, profile and saved addresses. The warehouse, operations and administrator demo accounts open their own workspaces after sign-in.
 
 | Experience | Demo email |
 | --- | --- |

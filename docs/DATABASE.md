@@ -1,6 +1,6 @@
 # Database
 
-MySQL 8.4 and Flyway manage relational integrity. `V1__commerce.sql` defines commerce tables, `V2__catalog.sql` seeds six products and five warehouses, and `V3__outbox.sql` adds the event transport records. `V4__inventory_audit.sql` records an administrator’s stock changes with the actor and reason.
+MySQL 8.4 and Flyway manage relational integrity. `V1__commerce.sql` defines commerce tables, `V2__catalog.sql` seeds the original six products and five warehouses, and `V3__outbox.sql` adds the event transport records. `V4__inventory_audit.sql` records an administrator’s stock changes with the actor and reason.
 
 | Relationship | Purpose |
 | --- | --- |
@@ -12,3 +12,5 @@ MySQL 8.4 and Flyway manage relational integrity. `V1__commerce.sql` defines com
 | Order → order event, event outbox, processed event | Actor timeline, retryable delivery and receipt deduplication |
 
 Checkout locks the customer row before touching the cart. It locks the small network inventory in warehouse/SKU order before allocation so simultaneous checkouts cannot plan against the same available units. This intentionally serializes inventory planning on the demo dataset. Money uses decimal values in rupees. Shipment updates lock the parent order first and accept an expected shipment status to reject stale actions.
+
+`V5__customer_catalog.sql` adds 24 parent products, four independently stocked variant SKUs and customer-owned profile, wishlist and saved-address records. It adds inventory rows without overwriting existing counts.

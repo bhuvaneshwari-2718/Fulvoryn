@@ -8,12 +8,14 @@
 - [x] Add the administrative inventory view, low-stock filter and audited stock adjustment.
 - [x] Configure the five-service Compose stack, reverse proxy and health checks.
 
+- [x] Add 30 catalog products, SKU-level variants, original imagery, product routes, wishlist, profile and saved addresses.
+
 ## Remaining acceptance work
 
 | Area | Outstanding work |
 | --- | --- |
 | Security | Durable signing-key configuration and rotation, refresh-token lifecycle, server-side logout and session revocation, remaining admin endpoints, full security test matrix, and trusted per-client proxy rate limits for hosted use. |
-| Catalog and customer experiences | Add 30 products, variants, photography, product detail route, wishlist, address management, delivery previews, profile, cancellation, returns and refund pages. |
+| Catalog and customer experiences | Add delivery previews, cancellation, returns and refund pages. |
 | Payments and inventory | Introduce a provider interface and separate transaction ledger. Add asynchronous reservation expiry, timeout/reconciliation, cancellation compensation, partial refund and return workflows, inventory audit/movements, transfers and low-stock alerts. |
 | Operations, Warehouse and Admin | Extend operations beyond order counts and warehouse beyond shipment tasks. Add detailed order and shipment search, candidate and policy inspection, changeable/versioned policies, dashboard drill-downs, inventory and transfer workspaces, and the remaining Administration Console modules. |
 | Kafka and auditing | Add dedicated dead-letter topic, configurable retry tiers, operational alert consumers, richer actor and correlation metadata, replay tooling and failure-injection tests. |

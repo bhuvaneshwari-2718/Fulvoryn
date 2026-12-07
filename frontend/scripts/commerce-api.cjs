@@ -110,3 +110,36 @@ test('administrator adjustment is scoped, atomic and auditable', async () => {
   const low = await api('admin/inventory?lowOnly=true', { token });
   assert.equal(low.some(row => row.warehouse === stock.warehouse && row.sku === stock.sku), body.quantity <= 3);
 });
+
+test('catalog parents and stocked variants are independently addressable', async () => {
+  const catalog = await api('catalog');
+  assert.equal(catalog.matchingProducts, 30);
+  const selected = await api('catalog/FIELD-02');
+  assert.equal(selected.family, 'FIELD-01');
+  assert.deepEqual(selected.variants.map(variant => variant.sku), ['FIELD-01', 'FIELD-02']);
+  assert.ok(selected.variants.every(variant => variant.available > 0));
+  const token = await customer();
+  assert.equal((await cart(token, 'FIELD-02', 1))[0].sku, 'FIELD-02');
+});
+
+test('customer profile, wishlist and address mutations persist and are owner scoped', async () => {
+  const token = await customer();
+  const other = await customer();
+  const profile = await api('shop/profile', { token, method: 'PUT', body: { displayName: 'Test Customer' } });
+  assert.equal(profile.displayName, (await api('shop/profile', { token })).displayName);
+  await api('shop/wishlist/FIELD-02', { token, method: 'PUT', status: 204 });
+  await api('shop/wishlist/FIELD-02', { token, method: 'PUT', status: 204 });
+  assert.deepEqual((await api('shop/wishlist', { token })).map(item => item.sku), ['FIELD-02']);
+  assert.deepEqual(await api('shop/wishlist', { token: other }), []);
+  await api('shop/wishlist/FIELD-02', { token, method: 'DELETE', status: 204 });
+  assert.deepEqual(await api('shop/wishlist', { token }), []);
+  const input = { label: 'Home', city: 'Mumbai', address: 'Fictional address' };
+  const saved = await api('shop/addresses', { token, method: 'POST', body: input, status: 201 });
+  const path = 'shop/addresses/' + saved.id;
+  assert.deepEqual(await api('shop/addresses', { token: other }), []);
+  await api(path, { token: other, method: 'PUT', body: input, status: 404 });
+  await api(path, { token: other, method: 'DELETE', status: 404 });
+  assert.equal((await api(path, { token, method: 'PUT', body: { ...input, label: 'Studio' } })).label, 'Studio');
+  await api(path, { token, method: 'DELETE', status: 204 });
+  assert.deepEqual(await api('shop/addresses', { token }), []);
+});

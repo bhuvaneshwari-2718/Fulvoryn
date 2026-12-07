@@ -22,9 +22,29 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url + '/store');
     await signIn(page, 'shopper');
+    await page.getByLabel('Search products').fill('Field backpack');
+    await page.getByRole('button', { name: 'Save to wishlist · Field backpack' }).click();
+    await page.getByRole('button', { name: 'Remove Field backpack', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Remove Field backpack', exact: true }).click();
+    await page.getByRole('heading', { name: 'Field backpack', exact: true }).getByRole('link').click();
+    await page.getByRole('combobox', { name: 'Variant' }).selectOption('FIELD-02');
+    await page.getByText(/units across the network/).waitFor();
+    if (screenshots) {
+      await mkdir(screenshots, { recursive: true });
+      await page.screenshot({ path: resolve(screenshots, 'product-detail.png'), fullPage: true });
+    }
+    await page.getByRole('button', { name: 'Back to catalog' }).click();
+    await page.getByLabel('Search products').fill('Field backpack');
     await page.getByRole('button', { name: 'Add Field backpack to cart' }).click();
-    await page.getByRole('combobox', { name: 'Destination' }).selectOption('Mumbai');
-    await page.getByLabel('Delivery address').fill('Fictional Playwright address');
+    await page.getByRole('button', { name: 'Profile and saved addresses' }).click();
+    await page.getByLabel('Display name').fill('Demo Shopper');
+    await page.getByRole('button', { name: 'Save profile' }).click();
+    await page.getByText('Profile saved.').waitFor();
+    await page.getByLabel('Address label').fill('Playwright address');
+    await page.getByLabel('Saved destination').selectOption('Mumbai');
+    await page.getByLabel('Street address').fill('Fictional Playwright address');
+    await page.getByRole('button', { name: 'Save address' }).click();
+    await page.getByLabel('Use saved address').selectOption({label:'Playwright address'});
     const responsePromise = page.waitForResponse(response =>
       response.url().endsWith('/api/shop/checkout') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Submit sandbox checkout' }).click();

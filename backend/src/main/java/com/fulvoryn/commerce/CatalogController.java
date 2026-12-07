@@ -31,10 +31,25 @@ class CatalogController {
                                result.getTotalPages());
     }
 
+    record Variant(String sku, String label, java.math.BigDecimal price, int available) {}
+    record ProductDetail(String sku, String name, String category, String description, java.math.BigDecimal price,
+                         String family, List<Variant> variants) {}
+
     @GetMapping("/api/catalog/{sku}")
-    Product.View product(@PathVariable String sku) {
-        return products.findById(sku).map(Product::view).orElseThrow(() ->
+    ProductDetail product(@PathVariable String sku) {
+        var product = products.findById(sku).map(Product::view).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found."));
+        String family = db.sql("select coalesce(family_sku,sku) from product where sku=?")
+            .param(sku).query(String.class).single();
+        var variants = db.sql("""
+            select p.sku,coalesce(p.variant_name,'Original'),p.price,coalesce(sum(i.on_hand-i.reserved),0)
+            from product p left join inventory i on p.sku=i.sku
+            where p.sku=? or p.family_sku=?
+            group by p.sku,p.variant_name,p.price order by p.sku
+            """).params(family,family).query((rs, row) ->
+                new Variant(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getInt(4))).list();
+        return new ProductDetail(product.sku(),product.name(),product.category(),product.description(),
+                                 product.price(),family,variants);
     }
 
     @GetMapping("/api/catalog/destinations")
