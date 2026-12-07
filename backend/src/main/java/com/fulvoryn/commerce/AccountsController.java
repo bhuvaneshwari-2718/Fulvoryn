@@ -31,19 +31,25 @@ class AccountsController {
     private final JwtEncoder tokens;
     private final String unknownPasswordHash;
     private final AuthenticationLimiter limiter;
+    private final LoginSessions sessions;
+    private final SigningKeys signingKeys;
 
-    AccountsController(JdbcClient db, PasswordEncoder passwords, JwtEncoder tokens, AuthenticationLimiter limiter) {
+    AccountsController(JdbcClient db, PasswordEncoder passwords, JwtEncoder tokens, AuthenticationLimiter limiter,
+                       LoginSessions sessions, SigningKeys signingKeys) {
         this.db = db;
         this.passwords = passwords;
         this.tokens = tokens;
         this.limiter = limiter;
+        this.sessions = sessions;
+        this.signingKeys = signingKeys;
         this.unknownPasswordHash = passwords.encode(java.util.UUID.randomUUID().toString());
     }
 
     record Credentials(@NotBlank @Email @Size(max = 254) String email,
                        @NotBlank @Size(min = 12, max = 72) String password) {}
     record Account(long id, String email, String passwordHash, String role) {}
-    record Session(String token, String email, String role) {}
+    record Session(String token, String email, String role, String refreshToken, Instant expiresAt) {}
+    record Refresh(@jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{43}") @NotBlank String refreshToken) {}
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
@@ -60,7 +66,7 @@ class AccountsController {
         } catch (DuplicateKeyException error) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account already uses this email.");
         }
-        return issue(find(email));
+        return open(find(email));
     }
 
     @PostMapping("/login")
@@ -72,7 +78,7 @@ class AccountsController {
         if (!passwords.matches(body.password(), hash) || account == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Incorrect email or password.");
         }
-        return issue(account);
+        return open(account);
     }
 
     private void validateBytes(String password) {
@@ -87,14 +93,34 @@ class AccountsController {
             .optional().orElse(null);
     }
 
-    private Session issue(Account account) {
-        Instant now = Instant.now();
-        var claims = JwtClaimsSet.builder().issuer(SecurityConfiguration.ISSUER).subject(Long.toString(account.id()))
-            .issuedAt(now).expiresAt(now.plusSeconds(1200)).claim("role", account.role()).build();
-        var header = JwsHeader.with(MacAlgorithm.HS256).build();
-        return new Session(tokens.encode(JwtEncoderParameters.from(header, claims)).getTokenValue(),
-                           account.email(), account.role());
+    @PostMapping("/refresh")
+    Session refresh(@Valid @RequestBody Refresh body, jakarta.servlet.http.HttpServletRequest request) {
+        limiter.check(request.getRemoteAddr(), "refresh");
+        return sessions.rotate(body.refreshToken()).map(this::issue).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login session has expired."));
     }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout(@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt) {
+        sessions.revoke(jwt.getClaimAsString("sid"),Long.parseLong(jwt.getSubject()));
+    }
+
+    private Session open(Account account) {
+        return issue(sessions.open(account.id(), account.email(), account.role()));
+    }
+
+    private Session issue(LoginSessions.Grant grant) {
+        Instant now = Instant.now();
+        Instant expiresAt = now.plusSeconds(1200);
+        if (grant.expiresAt().isBefore(expiresAt)) expiresAt = grant.expiresAt();
+        var claims = JwtClaimsSet.builder().issuer(SecurityConfiguration.ISSUER).subject(Long.toString(grant.accountId()))
+            .issuedAt(now).expiresAt(expiresAt).claim("role", grant.role()).claim("sid",grant.sessionId()).build();
+        var header = JwsHeader.with(MacAlgorithm.HS256).keyId(signingKeys.activeId()).build();
+        return new Session(tokens.encode(JwtEncoderParameters.from(header, claims)).getTokenValue(),
+                           grant.email(), grant.role(), grant.refreshToken(), expiresAt);
+    }
+
 }
 
 @Configuration

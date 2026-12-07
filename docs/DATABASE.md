@@ -14,3 +14,5 @@ MySQL 8.4 and Flyway manage relational integrity. `V1__commerce.sql` defines com
 Checkout locks the customer row before touching the cart. It locks the small network inventory in warehouse/SKU order before allocation so simultaneous checkouts cannot plan against the same available units. This intentionally serializes inventory planning on the demo dataset. Money uses decimal values in rupees. Shipment updates lock the parent order first and accept an expected shipment status to reject stale actions.
 
 `V5__customer_catalog.sql` adds 24 parent products, four independently stocked variant SKUs and customer-owned profile, wishlist and saved-address records. It adds inventory rows without overwriting existing counts.
+
+`V6__login_sessions.sql` adds session expiry and revocation plus refresh credential digests. Used digests stay with their session until expiry so replay can be detected.

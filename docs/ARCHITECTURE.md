@@ -1,6 +1,6 @@
 # Architecture
 
-Nginx serves the React build and forwards same-origin `/api/` requests to Spring Boot. The browser holds its short-lived bearer token in memory. Spring Security validates the signature, issuer, expiry, and endpoint role. SQL scopes customer data to the token subject and warehouse tasks to explicit assignments. Redis bounds authentication attempts per connecting peer and action.
+Nginx serves the React build and forwards same-origin `/api/` requests to Spring Boot. The browser holds its short-lived access token and rotating refresh credential in memory. MySQL stores login sessions and refresh credential digests. Every authenticated request checks that its session is active. Spring Security validates the signature, issuer, expiry, and endpoint role. SQL scopes customer data to the token subject and warehouse tasks to explicit assignments. Redis bounds authentication attempts per connecting peer and action.
 
 The catalog reads through Spring Data JPA and Hibernate. Commerce writes use Spring transactions and parameterized JdbcClient SQL so stock locks and guarded updates are explicit. Flyway manages migrations. MySQL owns the catalog, carts, orders, stock, shipments, order timeline, and transactional outbox.
 

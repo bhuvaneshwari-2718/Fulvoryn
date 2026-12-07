@@ -25,6 +25,7 @@ jobs:
         working-directory: frontend
       - run: docker compose up --build -d --wait --wait-timeout 180
       - run: node --test frontend/scripts/commerce-api.cjs
+      - run: node --test frontend/scripts/security-api.cjs
       - run: node frontend/scripts/commerce-browser.cjs
       - run: FULVORYN_URL=http://127.0.0.1:8080 node frontend/scripts/smoke.cjs
       - run: bash scripts/verify-events.sh

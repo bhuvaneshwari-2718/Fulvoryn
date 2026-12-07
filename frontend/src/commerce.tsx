@@ -6,7 +6,7 @@ import { CatalogPhoto } from './catalog-photo';
 import { CustomerSettings, ProductDetails, ProductLink, type Address, type Product } from './customer';
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
-type Session = { token: string; email: string; role: string };
+type Session = { token: string; email: string; role: string; refreshToken: string; expiresAt: string };
 type CartLine = { sku: string; name: string; quantity: number; price: number };
 type Order = { id: string; destination: string; status: string; merchandise: number; shipping: number };
 type Shipment = { id: string; city: string; status: string; estimatedDays: number };
@@ -270,6 +270,28 @@ export function Commerce() {
   }
   const [session, setSession] = useState<Session>();
   const client = useQueryClient();
+  const logout = useMutation({
+    mutationFn: (active: Session) => request<void>('auth/logout', active.token, 'POST'),
+    onSuccess: () => {
+      client.clear();
+      setSession(undefined);
+    },
+  });
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    const timeout = window.setTimeout(() => {
+      void request<Session>('auth/refresh', undefined, 'POST', { refreshToken: session.refreshToken })
+        .then(next => { if (!cancelled) setSession(current => current === session ? next : current); })
+        .catch(() => {
+          if (!cancelled) {
+            client.clear();
+            setSession(current => current === session ? undefined : current);
+          }
+        });
+    }, Math.max(1000, Date.parse(session.expiresAt) - Date.now() - 30000));
+    return () => { cancelled = true; window.clearTimeout(timeout); };
+  }, [session, client]);
   const title = session?.role === 'WAREHOUSE_MANAGER' ? 'Warehouse Workspace'
     : session?.role === 'OPERATIONS_MANAGER' ? 'Operations Control Tower'
       : session?.role === 'ADMIN' ? 'Administration Console' : 'Fulvoryn Storefront';
@@ -279,7 +301,8 @@ export function Commerce() {
     </div><ShoppingBag className="hero-network" size={72} strokeWidth={0.9} /></section>
     <main className="commerce-workspace">
       {!session ? <>{product ? <ProductDetails sku={product} request={request} back={() => navigate('')} /> : <Catalog navigate={navigate} />}<SignIn onSession={setSession} /></> : <>
-        <div className="session"><span>{session.email}</span><button className="icon" onClick={() => { client.clear(); setSession(undefined); }}>Sign out</button></div>
+        <div className="session"><span>{session.email}</span><button className="icon" disabled={logout.isPending} onClick={() => logout.mutate(session)}>Sign out</button>
+          {logout.error && <p className="error" role="alert">{logout.error.message}</p>}</div>
         {session.role === 'CUSTOMER' && <CustomerShop session={session} product={product} navigate={navigate} />}
         {session.role === 'WAREHOUSE_MANAGER' && <Warehouse token={session.token} />}
         {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}

@@ -6,6 +6,7 @@ All paths are served through the same Nginx origin. Protected requests send an A
 | --- | --- |
 | GET `/api/catalog`, `/api/catalog/{sku}`, `/api/catalog/destinations` | Public. Search, category filter, zero-based pagination, product details and supported delivery cities. |
 | POST `/api/auth/register`, `/api/auth/login` | Public, rate limited. Accept email and password. Registration creates customers only. |
+| POST `/api/auth/refresh`, POST `/api/auth/logout` | Refresh rotates the submitted credential. Logout uses the access token and revokes its login session. Reusing a consumed refresh credential revokes that session. |
 | GET `/api/shop/cart`, PUT `/api/shop/cart/{sku}` | Customer. Quantity zero removes the row. |
 | GET/PUT `/api/shop/profile`, GET/POST `/api/shop/addresses`, PUT/DELETE `/api/shop/addresses/{id}`, GET `/api/shop/wishlist`, PUT/DELETE `/api/shop/wishlist/{sku}` | Customer-only profile, address book and wishlist. Address IDs are scoped to the authenticated owner. |
 | POST `/api/shop/checkout` | Customer. Accepts a UUID request ID, destination, delivery address and APPROVE or DECLINE sandbox outcome. Retries with the same customer/request ID return the existing order. |
