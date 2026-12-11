@@ -24,13 +24,15 @@
 
 - [x] Add warehouse-scoped inventory, transfer dispatch and receipt, and movement history for transfers.
 
+- [x] Persist deferred sandbox payment holds and reconcile delayed approval, decline and expiry.
+
 ## Remaining acceptance work
 
 | Area | Outstanding work |
 | --- | --- |
 | Security | Remaining admin endpoints, expanded authorization coverage, live rolling-rotation verification across replicas, and trusted per-client proxy rate limits for hosted use. |
 | Catalog and customer experiences | Add return shipping logistics, warehouse inspection and disposition. |
-| Payments and inventory | Add asynchronous payment and reservation expiry, reconciliation, unified inventory movement history and proactive low-stock alerts. |
+| Payments and inventory | Add unified inventory movement history and proactive low-stock alerts. External provider integration is outside the sandbox workflow. |
 | Operations, Warehouse and Admin | Extend operations beyond order counts and warehouse beyond shipment tasks. Add detailed order and shipment search, candidate and policy inspection, changeable/versioned policies, dashboard drill-downs, administrative and operations inventory drill-downs, and the remaining Administration Console modules. |
 | Kafka and auditing | Add operational alert consumers, richer event tracing, dead-letter replay tooling and transient broker failure verification. |
 | Lab and release | Add order-level service promises and configurable production policies, comprehensive error response examples, full JUnit integration and frontend component suites, role-wide accessibility review and browser coverage, Java dependency audit, Windows Docker Desktop verification, and a PR after acceptance. |

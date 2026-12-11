@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -17,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class Orders {
-    enum Payment { APPROVE, DECLINE, TIMEOUT }
+    enum Payment { APPROVE, DECLINE, TIMEOUT, ASYNC_APPROVE, ASYNC_DECLINE, ASYNC_TIMEOUT }
     record CartLine(String sku, String name, int quantity, BigDecimal price) {}
     record Hub(long id, String city, double lat, double lon, BigDecimal base, int capacity, boolean online) {}
     record OrderView(String id, String destination, String status, BigDecimal merchandise, BigDecimal shipping) {}
@@ -28,15 +29,26 @@ class Orders {
                          int shipmentCount, Map<String, Integer> unfulfilled) {}
     private record Plan(List<Hub> hubs, BigDecimal merchandise, AllocationEngine.Comparison comparison,
                         AllocationEngine.Decision decision) {}
+    private record ReservedLine(long warehouse, String sku, int quantity, int days) {}
+    private record Pending(long customer, BigDecimal amount, Payment payment, boolean expired) {}
     private record StockReturn(long warehouse, String sku, int quantity) {}
     record Task(String id, String orderId, String city, String status, String destination) {}
 
     private final JdbcClient db;
     private final ObjectMapper json;
     private final PaymentProvider paymentProvider;
+    private final int settlementDelay;
+    private final int reservationTtl;
     private final AllocationEngine allocation = new AllocationEngine();
 
-    Orders(JdbcClient db, ObjectMapper json, PaymentProvider paymentProvider) {
+    Orders(JdbcClient db, ObjectMapper json, PaymentProvider paymentProvider,
+           @Value("${fulvoryn.payment.delay-seconds:5}") int settlementDelay,
+           @Value("${fulvoryn.payment.reservation-ttl-seconds:30}") int reservationTtl) {
+        if (settlementDelay < 1 || reservationTtl <= settlementDelay) {
+            throw new IllegalArgumentException("Payment settlement delay must be positive and shorter than reservation expiry.");
+        }
+        this.settlementDelay = settlementDelay;
+        this.reservationTtl = reservationTtl;
         this.db = db;
         this.json = json;
         this.paymentProvider = paymentProvider;
@@ -101,37 +113,100 @@ class Orders {
                     where warehouse_id = ? and sku = ? and on_hand - reserved >= ?
                     """).params(quantity, hub, sku, quantity).update();
                 if (updated != 1) throw new IllegalStateException("Allocation exceeded locked inventory.");
+                db.sql("insert into checkout_reservation values (?,?,?,?,?)")
+                    .params(id,hub,sku,quantity,shipment.days()).update();
             });
         }
 
         BigDecimal amount = merchandise.add(decision.shipping());
+        String status;
+        switch (payment) {
+            case ASYNC_APPROVE, ASYNC_DECLINE, ASYNC_TIMEOUT -> {
+                Payment outcome = switch (payment) {
+                    case ASYNC_APPROVE -> Payment.APPROVE;
+                    case ASYNC_DECLINE -> Payment.DECLINE;
+                    default -> Payment.TIMEOUT;
+                };
+                db.sql("""
+                    insert into payment_reconciliation (order_id,sandbox_outcome,ready_at,expires_at)
+                    values (?,?,if(?='TIMEOUT',null,timestampadd(SECOND,?,current_timestamp(6))),
+                        timestampadd(SECOND,?,current_timestamp(6)))
+                    """).params(id,outcome.name(),outcome.name(),settlementDelay,reservationTtl).update();
+                status = "PAYMENT_PENDING";
+                db.sql("update customer_order set status=? where id=?").params(status,id).update();
+                db.sql("delete from cart_line where customer_id=?").param(customer).update();
+                recordEvent(id,customer,"PaymentPending");
+            }
+            default -> {
+                status = settle(id,customer,amount,payment,false);
+                if (status.equals("CONFIRMED")) {
+                    db.sql("delete from cart_line where customer_id=?").param(customer).update();
+                }
+            }
+        }
+        return new OrderView(id, city, status, merchandise, decision.shipping());
+    }
+
+    List<String> duePayments() {
+        return db.sql("""
+            select order_id from payment_reconciliation where settled_at is null
+                and (ready_at<=current_timestamp(6) or expires_at<=current_timestamp(6))
+            order by coalesce(ready_at,expires_at),order_id limit 25
+            """).query(String.class).list();
+    }
+
+    @Transactional
+    void reconcile(String id) {
+        if (db.sql("select id from customer_order where id=? and status='PAYMENT_PENDING' for update skip locked")
+                .param(id).query(String.class).optional().isEmpty()) return;
+        var pending = db.sql("""
+            select o.customer_id,o.shipping+o.merchandise,p.sandbox_outcome,p.expires_at<=current_timestamp(6)
+            from payment_reconciliation p join customer_order o on o.id=p.order_id
+            where p.order_id=? and p.settled_at is null
+                and (p.ready_at<=current_timestamp(6) or p.expires_at<=current_timestamp(6))
+            """).param(id).query((rs,row) -> new Pending(rs.getLong(1),rs.getBigDecimal(2),
+                Payment.valueOf(rs.getString(3)),rs.getBoolean(4))).optional();
+        if (pending.isEmpty()) return;
+        var payment = pending.get();
+        settle(id,payment.customer(),payment.amount(),payment.expired() ? Payment.TIMEOUT : payment.payment(),payment.expired());
+        db.sql("update payment_reconciliation set settled_at=current_timestamp(6) where order_id=?").param(id).update();
+    }
+
+    private String settle(String id, long customer, BigDecimal amount, Payment payment, boolean expired) {
         var charge = paymentProvider.charge(id,amount,payment);
         recordPayment(id,"CHARGE",charge,amount);
         boolean approved = charge.outcome() == PaymentProvider.Outcome.SUCCEEDED;
         boolean timedOut = charge.outcome() == PaymentProvider.Outcome.TIMED_OUT;
-        recordEvent(id, customer, approved ? "PaymentConfirmed" : timedOut ? "PaymentTimedOut" : "PaymentFailed");
-        for (var shipment : decision.shipments()) {
-            long hub = hubIds.get(shipment.warehouse());
-            String shipmentId = UUID.randomUUID().toString();
+        recordEvent(id,customer,approved ? "PaymentConfirmed" : timedOut ? "PaymentTimedOut" : "PaymentFailed");
+        var lines = db.sql("""
+            select warehouse_id,sku,quantity,estimated_days from checkout_reservation
+            where order_id=? order by warehouse_id,sku
+            """).param(id).query((rs,row) ->
+                new ReservedLine(rs.getLong(1),rs.getString(2),rs.getInt(3),rs.getInt(4))).list();
+        if (lines.isEmpty()) throw new IllegalStateException("Payment has no reserved inventory.");
+        Map<Long,String> shipmentIds = new LinkedHashMap<>();
+        for (var line : lines) {
+            int updated = db.sql("""
+                update inventory set reserved=reserved-?,on_hand=on_hand-?
+                where warehouse_id=? and sku=? and reserved>=? and on_hand>=?
+                """).params(line.quantity(),approved ? line.quantity() : 0,line.warehouse(),line.sku(),
+                            line.quantity(),line.quantity()).update();
+            if (updated != 1) throw new IllegalStateException("Stock no longer backs the reservation.");
             if (approved) {
-                db.sql("insert into shipment values (?, ?, ?, 'READY', ?)")
-                    .params(shipmentId, id, hub, shipment.days()).update();
+                String shipment = shipmentIds.computeIfAbsent(line.warehouse(), warehouse -> {
+                    String shipmentId = UUID.randomUUID().toString();
+                    db.sql("insert into shipment values (?, ?, ?, 'READY', ?)")
+                        .params(shipmentId,id,warehouse,line.days()).update();
+                    return shipmentId;
+                });
+                db.sql("insert into shipment_line values (?, ?, ?)").params(shipment,line.sku(),line.quantity()).update();
             }
-            shipment.items().forEach((sku, quantity) -> {
-                db.sql("""
-                    update inventory set reserved = reserved - ?, on_hand = on_hand - ?
-                    where warehouse_id = ? and sku = ?
-                    """).params(quantity, approved ? quantity : 0, hub, sku).update();
-                if (approved) {
-                    db.sql("insert into shipment_line values (?, ?, ?)").params(shipmentId, sku, quantity).update();
-                }
-            });
         }
         String status = approved ? "CONFIRMED" : timedOut ? "PAYMENT_TIMED_OUT" : "PAYMENT_FAILED";
-        db.sql("update customer_order set status = ? where id = ?").params(status, id).update();
-        if (approved) db.sql("delete from cart_line where customer_id = ?").param(customer).update();
-        else recordEvent(id, customer, "InventoryReleased");
-        return new OrderView(id, city, status, merchandise, decision.shipping());
+        db.sql("update customer_order set status=? where id=?").params(status,id).update();
+        if (expired) recordEvent(id,customer,"ReservationExpired");
+        if (!approved) recordEvent(id,customer,"InventoryReleased");
+        return status;
     }
 
     @Transactional(readOnly = true)

@@ -9,7 +9,7 @@ All paths are served through the same Nginx origin. Protected requests send an A
 | POST `/api/auth/refresh`, POST `/api/auth/logout` | Refresh rotates the submitted credential. Logout uses the access token and revokes its login session. Reusing a consumed refresh credential revokes that session. |
 | GET `/api/shop/cart`, PUT `/api/shop/cart/{sku}` | Customer. Quantity zero removes the row. |
 | GET/PUT `/api/shop/profile`, GET/POST `/api/shop/addresses`, PUT/DELETE `/api/shop/addresses/{id}`, GET `/api/shop/wishlist`, PUT/DELETE `/api/shop/wishlist/{sku}` | Customer-only profile, address book and wishlist. Address IDs are scoped to the authenticated owner. |
-| POST `/api/shop/checkout` | Customer. Accepts a UUID request ID, destination, delivery address and APPROVE, DECLINE or TIMEOUT sandbox outcome. Retries with the same customer/request ID return the existing order. |
+| POST `/api/shop/checkout` | Customer. Accepts a UUID request ID, destination, delivery address and APPROVE, DECLINE or TIMEOUT for immediate sandbox outcomes. ASYNC_APPROVE, ASYNC_DECLINE and ASYNC_TIMEOUT create a pending order; read order details for settlement. Retries with the same customer/request ID return the existing order. |
 | GET `/api/shop/delivery-quote?destination=…` | Customer. Uses the current cart and inventory snapshot without reserving stock. |
 | POST `/api/shop/orders/{id}/cancel` | Customer. Cancels an owned order still awaiting picking, restores stock and records a sandbox refund. Repeat requests return the existing cancellation. |
 | GET `/api/shop/orders`, `/api/shop/orders/{id}` | Customer. Returns owned orders, shipment estimates, payment activity and timeline. |

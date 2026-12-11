@@ -9,3 +9,5 @@
 - Why lock transfer inventory in warehouse order? Dispatch uses the same lock ordering as checkout. It debits available source stock inside the transaction. Receipt locks destination stock before applying a conditional transition so concurrent retries return the recorded receipt and credit stock exactly once.
 - How is an item refund bounded? The return references the delivered order line. The order lock serializes open and approved return quantities, and the refund uses the original unit price. Shipping is outside the merchandise refund calculation.
 - How are failed messages isolated? The Kafka error handler retries processing failures within a configured budget and sends poison records to a dead-letter topic. The broker integration test sends an unsupported schema followed by a valid marker to confirm the partition keeps progressing.
+
+- What happens if payment never returns? A deferred reservation persists its expiry with the order. The worker takes the pending order lock and atomically posts one timeout, releases reserved stock, and publishes the resulting event through the outbox.

@@ -123,11 +123,14 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
   });
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const cart = useQuery({ queryKey: ['cart', token], queryFn: () => request<CartLine[]>('shop/cart', token) });
-  const history = useQuery({ queryKey: ['orders', token], queryFn: () => request<Order[]>('shop/orders', token) });
+  const history = useQuery({ queryKey: ['orders', token], queryFn: () => request<Order[]>('shop/orders', token),
+    refetchInterval: query => query.state.data?.some(item => item.status === 'PAYMENT_PENDING') ? 1500 : false,
+  });
   const destinations = useQuery({ queryKey: ['destinations'], queryFn: () => request<string[]>('catalog/destinations') });
   const detail = useQuery({
     queryKey: ['order', token, selected], queryFn: () => request<OrderDetail>('shop/orders/' + selected, token),
     enabled: Boolean(selected),
+    refetchInterval: query => query.state.data?.order.status === 'PAYMENT_PENDING' ? 1500 : false,
   });
   const quote = useMutation({
     mutationFn: (city: string) => request<DeliveryQuote>('shop/delivery-quote?destination=' + encodeURIComponent(city), token),
@@ -202,7 +205,10 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
         </select></label>
         {destinations.error && <p className="error" role="alert">{destinations.error.message}</p>}
         <label>Delivery address<input name="address" value={street} onChange={event => setStreet(event.target.value)} required maxLength={255} autoComplete="street-address" /></label>
-        <label>Sandbox payment<select name="payment"><option value="APPROVE">Approve payment</option><option value="DECLINE">Decline payment</option><option value="TIMEOUT">Simulate payment timeout</option></select></label>
+        <label>Sandbox payment<select name="payment"><option value="APPROVE">Approve payment</option><option value="DECLINE">Decline payment</option><option value="TIMEOUT">Simulate payment timeout</option>
+          <option value="ASYNC_APPROVE">Approve after a short delay</option>
+          <option value="ASYNC_DECLINE">Decline after a short delay</option>
+          <option value="ASYNC_TIMEOUT">Let the reservation expire</option></select></label>
         <button className="icon" type="button" disabled={quote.isPending || update.isPending || order.isPending || !destinations.data?.length}
           onClick={() => quote.mutate(destination || destinations.data?.[0] || '')}>Preview delivery</button>
         {quote.error && <p className="error" role="alert">{quote.error.message}</p>}

@@ -1,0 +1,20 @@
+# Testing
+
+Use a fresh, separately named Compose project for integration tests. The test fixtures place orders and consume stock. Existing application volumes should remain attached to their own project.
+
+```bash
+mvn -B -f backend/pom.xml verify
+npm --prefix frontend ci
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+The CI workflow runs the Compose health checks, customer and authorization API cases, OpenAPI contract test, browser flows, return and transfer tests, and Kafka delivery and dead-letter checks. With Compose running and the demo password exported, run the deferred payment cases with:
+
+```bash
+node --test frontend/scripts/reconciliation-api.cjs
+```
+
+Set `FULVORYN_URL` if the local Docker port differs from 8080. The deferred tests cover concurrent submission of one request ID, single capture and refund, an observable reservation hold, timeout recovery, and declined payment compensation. The test suite uses the real MySQL database and the sandbox provider. Browser scripts use Playwright and accept `FULVORYN_CHROMIUM` for a supplied Chromium executable.
+
+A complete Java dependency audit and independent Windows Docker Desktop run remain pending. The cloud build can package host-built artifacts using `FULVORYN_BUILD_TARGET=prebuilt`. Leave persisted data intact when rebuilding.

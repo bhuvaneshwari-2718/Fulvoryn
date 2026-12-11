@@ -19,6 +19,7 @@ class SandboxPaymentProvider implements PaymentProvider {
             case APPROVE -> Outcome.SUCCEEDED;
             case DECLINE -> Outcome.DECLINED;
             case TIMEOUT -> Outcome.TIMED_OUT;
+            default -> throw new IllegalArgumentException("Deferred payment must be reconciled before charging.");
         });
     }
 
