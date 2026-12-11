@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { Administration } from './admin';
 import { AdminReturns, CustomerReturns } from './returns';
+import { WarehouseInventory } from './transfers';
 import { CatalogPhoto } from './catalog-photo';
 import { CustomerSettings, ProductDetails, ProductLink, type Address, type Product } from './customer';
 
@@ -342,7 +343,7 @@ export function Commerce() {
         <div className="session"><span>{session.email}</span><button className="icon" disabled={logout.isPending} onClick={() => logout.mutate(session)}>Sign out</button>
           {logout.error && <p className="error" role="alert">{logout.error.message}</p>}</div>
         {session.role === 'CUSTOMER' && <CustomerShop session={session} product={product} navigate={navigate} />}
-        {session.role === 'WAREHOUSE_MANAGER' && <Warehouse token={session.token} />}
+        {session.role === 'WAREHOUSE_MANAGER' && <><Warehouse token={session.token} /><WarehouseInventory token={session.token} request={request} /></>}
         {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}
         {session.role === 'ADMIN' && <><Administration token={session.token} request={request} /><AdminReturns token={session.token} request={request} /></>}
       </>}

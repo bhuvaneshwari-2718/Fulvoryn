@@ -38,10 +38,11 @@ Open [http://localhost:8080](http://localhost:8080) **on the same machine that r
 | --- | --- |
 | Customer | `shopper@fulvoryn.example` |
 | Mumbai warehouse manager | `warehouse@fulvoryn.example` |
+| Delhi warehouse manager | `delhi-warehouse@fulvoryn.example` |
 | Operations manager | `operations@fulvoryn.example` |
 | Administrator | `admin@fulvoryn.example` |
 
-All three use `FulvorynLocal2026!` with the provided template. The password seeds accounts once. Do not use these demo credentials outside a local installation. MySQL, Redis and Kafka have named volumes. Use `docker compose down` to stop without deleting those data volumes.
+All demo accounts use `FulvorynLocal2026!` with the provided template. The password seeds accounts once. Do not use these demo credentials outside a local installation. MySQL, Redis and Kafka have named volumes. Use `docker compose down` to stop without deleting those data volumes.
 
 Cloud loopback addresses are internal to the cloud machine. This Cloud environment advertises SSH and has no configured HTTP preview. A hosted cloud link requires an HTTP preview for the app port in **Edit Environment → HTTP Previews** and a listener reachable on that port.
 

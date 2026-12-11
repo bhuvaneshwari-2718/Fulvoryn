@@ -136,12 +136,14 @@ class DemoAccounts {
             String hash = encoder.encode(password);
             seed(db, "shopper@fulvoryn.example", "CUSTOMER", hash);
             seed(db, "warehouse@fulvoryn.example", "WAREHOUSE_MANAGER", hash);
+            seed(db, "delhi-warehouse@fulvoryn.example", "WAREHOUSE_MANAGER", hash);
             seed(db, "operations@fulvoryn.example", "OPERATIONS_MANAGER", hash);
             seed(db, "admin@fulvoryn.example", "ADMIN", hash);
             db.sql("""
                 insert into warehouse_assignment (account_id, warehouse_id)
-                select id, 4 from account where email = 'warehouse@fulvoryn.example' and role = 'WAREHOUSE_MANAGER'
-                on duplicate key update warehouse_id = 4
+                select id, if(email='warehouse@fulvoryn.example',4,5) from account
+                where email in ('warehouse@fulvoryn.example','delhi-warehouse@fulvoryn.example') and role = 'WAREHOUSE_MANAGER'
+                on duplicate key update account_id = warehouse_assignment.account_id
                 """).update();
         };
     }

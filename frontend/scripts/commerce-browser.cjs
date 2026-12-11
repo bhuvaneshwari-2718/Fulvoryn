@@ -79,7 +79,17 @@ async function main() {
       await task.getByRole('button', { name: action }).click();
     }
     await task.getByText(/DELIVERED/).waitFor();
+    await page.getByRole('combobox', { name: 'Transfer stock' }).selectOption({label:'Mumbai · Field journal'});
+    await page.getByRole('combobox', { name: 'Transfer destination' }).selectOption({label:'Delhi'});
+    await page.getByRole('button', { name: 'Dispatch transfer' }).click();
+    const transfer = page.locator('article.task').filter({hasText:'JOURNAL-01 × 1 · In transit'}).first();
+    await transfer.waitFor();
     if (screenshots) await page.screenshot({ path: resolve(screenshots, 'warehouse.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(page, 'delhi-warehouse');
+    const inbound = page.locator('article.task').filter({hasText:'JOURNAL-01 × 1 · In transit'}).first();
+    await inbound.getByRole('button', { name: 'Receive transfer' }).click();
+    await page.getByText('JOURNAL-01 × 1 · Received').first().waitFor();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'shopper');
     await page.getByRole('button', { name: /Mumbai · DELIVERED/ }).first().click();
