@@ -14,6 +14,8 @@
 
 - [x] Add read-only delivery quotes, a sandbox payment provider and ledger, timeout compensation, and pre-pick cancellation with a full sandbox refund.
 
+- [x] Configure Kafka retries and dead-letter routing and verify unsupported-schema quarantine on a real broker.
+
 ## Remaining acceptance work
 
 | Area | Outstanding work |
@@ -22,5 +24,5 @@
 | Catalog and customer experiences | Add post-delivery return requests and partial refund pages. |
 | Payments and inventory | Add asynchronous payment and reservation expiry, reconciliation, partial refunds and return workflows, inventory movement history, transfers and low-stock alerts. |
 | Operations, Warehouse and Admin | Extend operations beyond order counts and warehouse beyond shipment tasks. Add detailed order and shipment search, candidate and policy inspection, changeable/versioned policies, dashboard drill-downs, inventory and transfer workspaces, and the remaining Administration Console modules. |
-| Kafka and auditing | Add dedicated dead-letter topic, configurable retry tiers, operational alert consumers, richer actor and correlation metadata, replay tooling and failure-injection tests. |
+| Kafka and auditing | Add operational alert consumers, richer event tracing, dead-letter replay tooling and transient broker failure verification. |
 | Lab and release | Add service-level constraints and individual score breakdowns, expanded charts, OpenAPI, full JUnit integration and frontend component suites, role-wide accessibility review and browser coverage, Java dependency audit, Windows Docker Desktop verification, and a PR after acceptance. |

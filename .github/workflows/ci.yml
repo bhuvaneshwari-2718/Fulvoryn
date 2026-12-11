@@ -29,6 +29,7 @@ jobs:
       - run: node frontend/scripts/commerce-browser.cjs
       - run: FULVORYN_URL=http://127.0.0.1:8080 node frontend/scripts/smoke.cjs
       - run: bash scripts/verify-events.sh
+      - run: bash scripts/verify-dead-letter.sh
       - if: failure()
         run: docker compose logs --tail 60
       - if: always()
