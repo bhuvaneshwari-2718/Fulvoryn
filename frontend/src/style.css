@@ -77,3 +77,6 @@ tr.selected{background:#f3e6d9}
 .customer-settings>.icon{margin-top:12px}
 .catalog-photo{aspect-ratio:1;border-radius:5px;background-color:#efe8dc;background-repeat:no-repeat;background-size:300% 200%;width:100%}
 .product-detail .catalog-photo{max-width:460px}
+.score-chart{list-style:none;padding:0;display:grid;gap:6px}
+.score-chart li{display:grid;grid-template-columns:minmax(90px,1fr) minmax(52px,2fr) 3ch;gap:8px;align-items:center}
+.score-chart meter{width:100%;accent-color:#193c2c}

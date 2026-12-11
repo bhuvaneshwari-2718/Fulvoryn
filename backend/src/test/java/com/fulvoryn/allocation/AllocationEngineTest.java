@@ -72,6 +72,20 @@ class AllocationEngineTest {
         });
     }
 
+    @Test
+    void deliveryLimitExcludesSlowWarehousesAndShowsIndividualScoreContributions() {
+        var hubs = List.of(hub("Nearby", true, 2, Map.of("A", 10), 50, 1),
+                           hub("Distant", true, 4, Map.of("A", 10), 10, 3));
+        var result = engine.compare(Map.of("A", 4), hubs, 35, 40, 25, 1);
+        assertThat(result.candidates().get(1).status()).isEqualTo("Exceeds delivery limit");
+        assertThat(result.candidates().get(1).scoreBreakdown()).isNull();
+        assertThat(result.candidates().getFirst().allocatableUnits()).isEqualTo(2);
+        var selected = decision(result, AllocationEngine.Strategy.BALANCED);
+        assertThat(selected.unfulfilled()).containsEntry("A", 2);
+        assertThat(selected.scoreBreakdown()).isEqualTo(new AllocationEngine.ScoreBreakdown(35, 40, 25));
+        assertThat(selected.shipments()).extracting(AllocationEngine.Shipment::warehouse).containsExactly("Nearby");
+    }
+
     private AllocationEngine.Decision decision(AllocationEngine.Comparison result, AllocationEngine.Strategy strategy) {
         return result.decisions().stream().filter(value -> value.strategy() == strategy).findFirst().orElseThrow();
     }

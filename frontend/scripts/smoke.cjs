@@ -39,6 +39,11 @@ const screenshotDir = process.env.FULVORYN_SCREENSHOT_DIR;
     await scenario.selectOption('4');
     await run.click();
     await page.getByText('Warehouse offline', {exact:true}).waitFor();
+    await page.getByRole('heading', {name:'Weighted score comparison'}).waitFor();
+    assert.equal(await page.locator('.score-chart meter').count(), 6);
+    await page.getByLabel('Maximum delivery days').fill('1');
+    await run.click();
+    await page.getByText('Exceeds delivery limit', {exact:true}).first().waitFor();
     assert.deepEqual(errors, []);
     console.log('Browser smoke passed: split strategy, shortage, reset, outage, 5 viewports');
   } finally {

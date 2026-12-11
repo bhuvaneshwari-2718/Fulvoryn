@@ -31,7 +31,7 @@ public class SimulationController {
                              @NotEmpty @Size(max = 3) Map<String, @NotNull @Min(1) @Max(999) Integer> demand,
                              @NotNull @Size(min = 5, max = 5) List<@NotNull @Valid Node> nodes,
                              @Min(0) @Max(100) int costWeight, @Min(0) @Max(100) int speedWeight,
-                             @Min(0) @Max(100) int splitWeight) {}
+                             @Min(0) @Max(100) int splitWeight, @Min(1) @Max(30) Integer maximumDays) {}
     public record Scenario(String name, String description, Simulation simulation) {}
 
     @GetMapping("/scenarios")
@@ -65,7 +65,8 @@ public class SimulationController {
             return new AllocationEngine.Warehouse(node.name(), node.open(), node.capacity(),
                 node.stock(), shipping, 1 + (int) Math.ceil(distance / 650));
         }).toList();
-        return engine.compare(request.demand(), warehouses, request.costWeight(), request.speedWeight(), request.splitWeight());
+        return engine.compare(request.demand(), warehouses, request.costWeight(), request.speedWeight(), request.splitWeight(),
+                              request.maximumDays() == null ? Integer.MAX_VALUE : request.maximumDays());
     }
 
     private Scenario scenario(String name, String description, String destination, int backpacks,
@@ -82,7 +83,7 @@ public class SimulationController {
         demand.put(PRODUCTS.get(0), backpacks);
         demand.put(PRODUCTS.get(1), organizers);
         if (flasks > 0) demand.put(PRODUCTS.get(2), flasks);
-        return new Scenario(name, description, new Simulation(destination, demand, nodes, 35, 40, 25));
+        return new Scenario(name, description, new Simulation(destination, demand, nodes, 35, 40, 25, null));
     }
 
     private Hub hub(String name) {

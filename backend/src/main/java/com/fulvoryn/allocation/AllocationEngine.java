@@ -16,38 +16,48 @@ public final class AllocationEngine {
     public record Warehouse(String name, boolean open, int capacity, Map<String, Integer> stock,
                             BigDecimal shipping, int days) {}
     public record Shipment(String warehouse, Map<String, Integer> items, BigDecimal shipping, int days) {}
-    public record Candidate(String warehouse, String status, BigDecimal shipping, int days, long stock, int capacity) {}
+    public record ScoreBreakdown(double cost, double duration, double splits) {
+        double total() { return cost + duration + splits; }
+    }
+    public record Candidate(String warehouse, String status, BigDecimal shipping, int days, long stock, int capacity,
+                            Integer allocatableUnits, ScoreBreakdown scoreBreakdown) {}
     public record Decision(Strategy strategy, List<Shipment> shipments, BigDecimal shipping, int days,
-                           Map<String, Integer> unfulfilled, double score, String explanation) {}
+                           Map<String, Integer> unfulfilled, double score, String explanation, ScoreBreakdown scoreBreakdown) {}
     public record Comparison(List<Candidate> candidates, List<Decision> decisions) {}
     private record Plan(List<Shipment> shipments, BigDecimal shipping, int days,
                         Map<String, Integer> unfulfilled, int missing, long stock, String route) {}
 
     public Comparison compare(Map<String, Integer> demand, List<Warehouse> warehouses,
                               int costWeight, int speedWeight, int splitWeight) {
+        return compare(demand, warehouses, costWeight, speedWeight, splitWeight, Integer.MAX_VALUE);
+    }
+
+    public Comparison compare(Map<String, Integer> demand, List<Warehouse> warehouses,
+                              int costWeight, int speedWeight, int splitWeight, int maximumDays) {
+        if (maximumDays < 1) throw new IllegalArgumentException("Maximum delivery days must be positive.");
         if (warehouses.size() > 5 || costWeight < 0 || speedWeight < 0 || splitWeight < 0
                 || (long) costWeight + speedWeight + splitWeight != 100) {
             throw new IllegalArgumentException("Use at most five warehouses and weights totaling 100.");
         }
         List<Warehouse> eligible = warehouses.stream()
-            .filter(warehouse -> status(warehouse, demand).equals("Eligible"))
+            .filter(warehouse -> status(warehouse, demand, maximumDays).equals("Eligible"))
             .sorted(Comparator.comparing(Warehouse::name)).toList();
         List<Plan> plans = new ArrayList<>();
         enumerate(demand, eligible, new ArrayList<>(), plans);
         BigDecimal maxCost = plans.stream().map(Plan::shipping).max(BigDecimal::compareTo).orElseThrow();
         int maxDays = plans.stream().mapToInt(Plan::days).max().orElseThrow();
 
-        java.util.function.ToDoubleFunction<Plan> score = plan ->
-            costWeight * (maxCost.signum() == 0 ? 0 : plan.shipping().doubleValue() / maxCost.doubleValue())
-            + speedWeight * (maxDays == 0 ? 0 : (double) plan.days() / maxDays)
-            + splitWeight * (double) plan.shipments().size() / Math.max(1, eligible.size());
+        java.util.function.Function<Plan,ScoreBreakdown> score = plan -> new ScoreBreakdown(
+            costWeight * (maxCost.signum() == 0 ? 0 : plan.shipping().doubleValue() / maxCost.doubleValue()),
+            speedWeight * (maxDays == 0 ? 0 : (double) plan.days() / maxDays),
+            splitWeight * (double) plan.shipments().size() / Math.max(1, eligible.size()));
         EnumMap<Strategy, Comparator<Plan>> strategies = new EnumMap<>(Strategy.class);
         strategies.put(Strategy.BASELINE, Comparator.comparingInt((Plan plan) -> plan.shipments().size())
                        .thenComparing(Plan::route));
         strategies.put(Strategy.FASTEST, Comparator.comparingInt(Plan::days).thenComparing(Plan::shipping));
         strategies.put(Strategy.LOWEST_COST, Comparator.comparing(Plan::shipping).thenComparingInt(Plan::days));
         strategies.put(Strategy.HIGHEST_STOCK, Comparator.comparingLong(Plan::stock).reversed());
-        strategies.put(Strategy.BALANCED, Comparator.comparingDouble(score));
+        strategies.put(Strategy.BALANCED, Comparator.comparingDouble(plan -> score.apply(plan).total()));
         strategies.put(Strategy.MIN_SPLITS, Comparator.comparingInt((Plan plan) -> plan.shipments().size())
                        .thenComparing(Plan::shipping));
         List<Decision> decisions = strategies.entrySet().stream().map(entry -> {
@@ -57,12 +67,18 @@ public final class AllocationEngine {
                 ? "All requested units fit. " + rationale(entry.getKey())
                 : best.missing() + " units could not be allocated across the evaluated routes. "
                     + rationale(entry.getKey());
+            ScoreBreakdown breakdown = score.apply(best);
             return new Decision(entry.getKey(), best.shipments(), best.shipping(), best.days(),
-                                best.unfulfilled(), score.applyAsDouble(best), explanation);
+                                best.unfulfilled(), breakdown.total(), explanation, breakdown);
         }).toList();
-        List<Candidate> candidates = warehouses.stream().map(warehouse ->
-            new Candidate(warehouse.name(), status(warehouse, demand), warehouse.shipping(), warehouse.days(),
-                          relevantStock(warehouse, demand), warehouse.capacity())).toList();
+        int totalDemand = demand.values().stream().mapToInt(Integer::intValue).sum();
+        List<Candidate> candidates = warehouses.stream().map(warehouse -> {
+            String status = status(warehouse,demand,maximumDays);
+            Plan solo = status.equals("Eligible") ? allocate(demand,List.of(warehouse)) : null;
+            return new Candidate(warehouse.name(),status,warehouse.shipping(),warehouse.days(),
+                relevantStock(warehouse,demand),warehouse.capacity(),
+                solo == null ? null : totalDemand - solo.missing(),solo == null ? null : score.apply(solo));
+        }).toList();
         return new Comparison(candidates, decisions);
     }
 
@@ -77,8 +93,9 @@ public final class AllocationEngine {
         };
     }
 
-    private String status(Warehouse warehouse, Map<String, Integer> demand) {
+    private String status(Warehouse warehouse, Map<String, Integer> demand, int maximumDays) {
         if (!warehouse.open()) return "Warehouse offline";
+        if (warehouse.days() > maximumDays) return "Exceeds delivery limit";
         if (warehouse.capacity() == 0) return "No processing capacity";
         if (relevantStock(warehouse, demand) == 0) return "No requested inventory";
         return "Eligible";

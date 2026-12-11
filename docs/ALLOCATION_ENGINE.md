@@ -24,3 +24,5 @@ The flow proves the maximum allocatable quantity per subset within this model. A
 ## Isolation
 
 Each request computes its result in memory. There is no transactional data store behind this version of the lab, so no order, inventory or payment records can change during a run.
+
+The Lab accepts an optional maximum delivery time of one to thirty days. Warehouses that exceed the limit are excluded before flow planning. A candidate row reports what that hub can allocate by itself and its weighted contributions on the same scale as the plan scores. The strategy chart compares the weighted scores, with fulfilment quantity taking priority over the displayed score. Checkout uses the unconstrained engine entry point for now.

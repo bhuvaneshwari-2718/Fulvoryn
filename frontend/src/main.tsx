@@ -15,16 +15,17 @@ const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: '
 type Hub = { name: string; open: boolean; capacity: number; baseCost: number; stock: Record<string, number> };
 type Input = {
   destination: string; demand: Record<string, number>; nodes: Hub[];
-  costWeight: number; speedWeight: number; splitWeight: number;
+  costWeight: number; speedWeight: number; splitWeight: number; maximumDays?: number | null;
 };
 type Scenario = { name: string; description: string; simulation: Input };
 type Shipment = { warehouse: string; items: Record<string, number>; shipping: number; days: number };
+type ScoreBreakdown = { cost: number; duration: number; splits: number };
 type Decision = {
   strategy: string; shipments: Shipment[]; shipping: number; days: number;
-  unfulfilled: Record<string, number>; score: number; explanation: string;
+  unfulfilled: Record<string, number>; score: number; explanation: string; scoreBreakdown: ScoreBreakdown;
 };
 type Comparison = {
-  candidates: {warehouse: string; status: string; shipping: number; days: number; stock: number; capacity: number}[];
+  candidates: {warehouse: string; status: string; shipping: number; days: number; stock: number; capacity: number; allocatableUnits: number | null; scoreBreakdown: ScoreBreakdown | null}[];
   decisions: Decision[];
 };
 
@@ -113,6 +114,10 @@ function Lab({ scenarios }: { scenarios: Scenario[] }) {
             {input.nodes.map(node => <option key={node.name}>{node.name}</option>)}
           </select>
         </label>
+        <label className="field-row">Maximum delivery days
+          <input type="number" min={1} max={30} placeholder="Any" value={input.maximumDays ?? ''}
+            onChange={event => setInput({ ...input, maximumDays: event.target.valueAsNumber || null })} />
+        </label>
         <fieldset><legend>Order quantities</legend>
           {products.map(product => <label className="field-row" key={product}>{product}
             <input type="number" min={0} max={999} value={input.demand[product] ?? 0}
@@ -173,11 +178,24 @@ function Lab({ scenarios }: { scenarios: Scenario[] }) {
               <th scope="row">{strategyNames[item.strategy]}</th><td>{currency.format(item.shipping)}</td>
               <td>{item.shipments.length ? item.days : '—'}</td><td>{item.shipments.length}</td><td>{item.score.toFixed(1)}</td>
             </tr>)}</tbody></table></div>
+          <h3>Weighted score comparison</h3>
+          <p className="muted">Lower is better among plans that fulfil the same number of units.</p>
+          <ul className="score-chart" aria-label="Weighted strategy score comparison">
+            {run.data?.decisions.map(item => <li key={item.strategy}>
+              <span>{strategyNames[item.strategy]}</span>
+              <meter min={0} max={100} value={item.score} aria-label={strategyNames[item.strategy] + ' weighted score'} />
+              <span>{item.score.toFixed(1)}</span>
+            </li>)}
+          </ul>
+          <p>Selected plan points · Cost {decision.scoreBreakdown.cost.toFixed(1)} · Time {decision.scoreBreakdown.duration.toFixed(1)}
+            {' · '}Splits {decision.scoreBreakdown.splits.toFixed(1)}</p>
           <h3>Warehouse eligibility</h3>
-          <div className="table-wrap" role="region" aria-label="Warehouse eligibility" tabIndex={0}><table><thead><tr><th>Hub</th><th>Eligibility</th><th>Stock</th><th>Capacity</th><th>Estimate</th></tr></thead>
+          <div className="table-wrap" role="region" aria-label="Warehouse eligibility" tabIndex={0}><table><thead><tr><th>Hub</th><th>Eligibility</th><th>Stock</th><th>Capacity</th><th>Estimate</th><th>Units alone</th><th>Cost / time / split points</th></tr></thead>
             <tbody>{run.data?.candidates.map(hub => <tr key={hub.warehouse}>
               <th scope="row">{hub.warehouse}</th><td>{hub.status}</td><td>{hub.stock}</td><td>{hub.capacity}</td>
-              <td>{currency.format(hub.shipping)} · {hub.days}d</td>
+              <td>{currency.format(hub.shipping)} · {hub.days}d</td><td>{hub.allocatableUnits ?? '—'}</td>
+              <td>{hub.scoreBreakdown ? [hub.scoreBreakdown.cost, hub.scoreBreakdown.duration, hub.scoreBreakdown.splits]
+                .map(value => value.toFixed(1)).join(' / ') : '—'}</td>
             </tr>)}</tbody></table></div>
         </>}
       </section>
