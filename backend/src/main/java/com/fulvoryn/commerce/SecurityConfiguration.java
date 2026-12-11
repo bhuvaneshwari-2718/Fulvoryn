@@ -66,7 +66,7 @@ public class SecurityConfiguration {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(rules -> rules
                 .requestMatchers("/api/lab/**", "/api/health").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/catalog/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/catalog/**", "/api/openapi").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/refresh").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
                 .requestMatchers("/api/shop/**").hasRole("CUSTOMER")

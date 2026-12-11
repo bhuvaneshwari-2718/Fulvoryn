@@ -17,3 +17,5 @@ All paths are served through the same Nginx origin. Protected requests send an A
 | GET `/api/operations/metrics` | Operations manager. Returns live counts grouped by order status. |
 | GET `/api/admin/inventory`, GET `/api/admin/inventory/audit`, PUT `/api/admin/inventory/{warehouse}/{sku}` | Administrator. Query inventory and low-stock rows, inspect stock adjustments, and adjust counts with an expected previous quantity and a reason. |
 | GET `/api/lab/scenarios`, POST `/api/lab/simulate` | Public. Isolated test fixtures and allocation simulation. |
+
+The running service publishes its OpenAPI JSON at `GET /api/openapi`. The generated spec includes request and response models, public operations, bearer authentication and role requirements for protected routes.
