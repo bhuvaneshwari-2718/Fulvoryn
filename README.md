@@ -64,3 +64,13 @@ The restricted cloud Docker builder could not resolve Maven Central while buildi
 Deferred checkout keeps stock reserved while the sandbox payment is pending. Choose a delayed approval, delayed decline, or expiry in checkout and watch Order History for the outcome. The pending order owns its basket, so new cart changes are unaffected when the worker settles. See [Testing](docs/TESTING.md).
 
 Operations can search orders and shipments, inspect stored allocation decisions, and drill down into stock history and open low-stock alerts. Administrators can manage non-administrator accounts, products, warehouse operating settings and production allocation policy versions.
+
+### Responsive screenshots
+
+| Workspace | Desktop | Mobile |
+| --- | --- | --- |
+| Storefront | [Desktop](docs/images/storefront.png) | [Mobile](docs/images/storefront-mobile.png) |
+| Operations | [Desktop](docs/images/operations.png) | [Mobile](docs/images/operations-mobile.png) |
+| Warehouse | [Desktop](docs/images/warehouse.png) | [Mobile](docs/images/warehouse-mobile.png) |
+| Administration | [Desktop](docs/images/administration.png) | [Mobile](docs/images/administration-mobile.png) |
+| Fulfilment Lab | [Desktop](docs/images/lab-desktop.png) | [Mobile](docs/images/lab-mobile.png) |

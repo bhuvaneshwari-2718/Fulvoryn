@@ -22,3 +22,9 @@ A complete Java dependency audit and independent Windows Docker Desktop run rema
 Run `node --test frontend/scripts/policies-api.cjs` to verify production policy publication, stale-update rejection, historical order inspection, and delivery promises. This test changes the active policy temporarily and should run in the isolated test project.
 
 The enterprise checks use `workspaces-api.cjs` for order and shipment search, movement history, alert transitions and cross-warehouse scope, and `directory-api.cjs` for account revocation, catalog visibility and warehouse settings. Run the scripts sequentially when they share demo accounts.
+
+## Transient Kafka outage check
+
+Set `COMPOSE_PROJECT_NAME` and `FULVORYN_URL` for a disposable, already running test project, then run `bash scripts/verify-broker-outage.sh`. The check stops only that project's Kafka service. It verifies that a deferred sandbox payment settles once while Kafka is offline and that the committed events reach the inbox after restarting Kafka. The script preserves all volumes.
+
+The acceptance run passed 10 Java tests and 22 distinct live API cases across the verified phases. Playwright verified the five application experiences, including checkout, warehouse dispatch and receipt, customer returns, operations inspection, policy publication and directory settings. The storefront and Lab were checked at five viewport widths, and the operational workspaces were captured and checked for overflow at 375px. All five Linux Compose services became healthy with host-built artifacts. Frontend audit reported zero known npm vulnerabilities. A full Java dependency audit and Windows Docker Desktop verification remain pending.

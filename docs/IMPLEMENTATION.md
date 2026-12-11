@@ -31,6 +31,9 @@
 - [x] Add operations order and shipment search, inventory drill-downs, stock movement history, and transactional low-stock alert state.
 - [x] Add administrative account status and role changes, product creation and visibility controls, and warehouse operating settings.
 
+- [x] Exercise payment settlement during a transient Kafka outage and verify queued event delivery after recovery.
+- [x] Verify and capture desktop and mobile views for all five application experiences in Linux.
+
 ## Remaining acceptance work
 
 | Area | Outstanding work |
@@ -39,5 +42,5 @@
 | Catalog and customer experiences | Add return shipping logistics, warehouse inspection and disposition. |
 | Payments and inventory | Add event-driven delivery for low-stock notifications. External provider integration is outside the sandbox workflow. |
 | Operations, Warehouse and Admin | Add warehouse assignment administration, remaining dashboard analytics and management modules, and warehouse return inspection and disposition. |
-| Kafka and auditing | Add operational alert consumers, richer event tracing, dead-letter replay tooling and transient broker failure verification. |
+| Kafka and auditing | Add operational alert consumers, richer event tracing, and dead-letter replay tooling. |
 | Lab and release | Add comprehensive error response examples, full JUnit integration and frontend component suites, role-wide accessibility review and browser coverage, Java dependency audit, Windows Docker Desktop verification, and a PR after acceptance. |
