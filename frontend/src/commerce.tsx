@@ -10,7 +10,10 @@ type Session = { token: string; email: string; role: string; refreshToken: strin
 type CartLine = { sku: string; name: string; quantity: number; price: number };
 type Order = { id: string; destination: string; status: string; merchandise: number; shipping: number };
 type Shipment = { id: string; city: string; status: string; estimatedDays: number };
-type OrderDetail = { order: Order; shipments: Shipment[]; timeline: string[] };
+type Payment = { reference: string; kind: string; outcome: string; amount: number };
+type OrderDetail = { order: Order; shipments: Shipment[]; timeline: string[]; payments: Payment[] };
+type DeliveryQuote = { destination: string; merchandise: number; shipping: number; estimatedDays: number;
+  shipmentCount: number; unfulfilled: Record<string, number> };
 type Task = { id: string; city: string; status: string; destination: string };
 type Page = { products: Product[]; matchingProducts: number; pageCount: number };
 type Metric = { status: string; orders: number };
@@ -108,6 +111,7 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
   const [settings, setSettings] = useState(false);
   const [destination, setDestination] = useState('');
   const [street, setStreet] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const addresses = useQuery({ queryKey: ['addresses', token], queryFn: () => request<Address[]>('shop/addresses', token) });
   const wishes = useQuery({ queryKey: ['wishlist', token], queryFn: () => request<Product[]>('shop/wishlist', token) });
   const wish = useMutation({
@@ -123,15 +127,27 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
     queryKey: ['order', token, selected], queryFn: () => request<OrderDetail>('shop/orders/' + selected, token),
     enabled: Boolean(selected),
   });
+  const quote = useMutation({
+    mutationFn: (city: string) => request<DeliveryQuote>('shop/delivery-quote?destination=' + encodeURIComponent(city), token),
+  });
+  const cancel = useMutation({
+    mutationFn: (id: string) => request<OrderDetail>('shop/orders/' + id + '/cancel', token, 'POST'),
+    onSuccess: data => {
+      client.setQueryData(['order', token, data.order.id], data);
+      void client.invalidateQueries({ queryKey: ['orders', token] });
+      setConfirmCancel(false);
+    },
+  });
   const update = useMutation({
     mutationFn: ({ sku, quantity }: { sku: string; quantity: number }) => request<CartLine[]>('shop/cart/' + sku, token, 'PUT', { quantity }),
-    onSuccess: data => client.setQueryData(['cart', token], data),
+    onSuccess: data => { quote.reset(); client.setQueryData(['cart', token], data); },
   });
   const order = useMutation({
     mutationFn: (data: FormData) => request<Order>('shop/checkout', token, 'POST', {
       requestId, destination: data.get('destination'), address: data.get('address'), payment: data.get('payment'),
     }),
     onSuccess: result => {
+      quote.reset();
       setSelected(result.id);
       setRequestId(crypto.randomUUID());
       void client.invalidateQueries({ queryKey: ['orders', token] });
@@ -174,17 +190,26 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
         <h3>Checkout</h3>
         {!!addresses.data?.length && <label>Use saved address<select defaultValue="" onChange={event => {
           const address = addresses.data?.find(item => item.id === event.target.value);
-          if (address) { setDestination(address.city); setStreet(address.address); }
+          if (address) { quote.reset(); setDestination(address.city); setStreet(address.address); }
         }}><option value="">Enter manually</option>
           {addresses.data.map(address => <option key={address.id} value={address.id}>{address.label}</option>)}
         </select></label>}
         <label>Destination<select name="destination" value={destination || destinations.data?.[0] || ''}
-          onChange={event => setDestination(event.target.value)} required>
+          onChange={event => { quote.reset(); setDestination(event.target.value); }} required>
           {destinations.data?.map(city => <option key={city}>{city}</option>)}
         </select></label>
         {destinations.error && <p className="error" role="alert">{destinations.error.message}</p>}
         <label>Delivery address<input name="address" value={street} onChange={event => setStreet(event.target.value)} required maxLength={255} autoComplete="street-address" /></label>
-        <label>Sandbox payment<select name="payment"><option value="APPROVE">Approve payment</option><option value="DECLINE">Decline payment</option></select></label>
+        <label>Sandbox payment<select name="payment"><option value="APPROVE">Approve payment</option><option value="DECLINE">Decline payment</option><option value="TIMEOUT">Simulate payment timeout</option></select></label>
+        <button className="icon" type="button" disabled={quote.isPending || update.isPending || order.isPending || !destinations.data?.length}
+          onClick={() => quote.mutate(destination || destinations.data?.[0] || '')}>Preview delivery</button>
+        {quote.error && <p className="error" role="alert">{quote.error.message}</p>}
+        {quote.data && <div role="status">
+          {Object.keys(quote.data.unfulfilled).length ? <p>The network cannot currently fulfil this cart.</p>
+            : <p>Estimated {quote.data.estimatedDays} day(s) in {quote.data.shipmentCount} shipment(s).
+              Shipping {money.format(quote.data.shipping)}. Estimated total {money.format(quote.data.shipping + quote.data.merchandise)}.</p>}
+          <p className="muted">Checkout rechecks availability before reserving inventory.</p>
+        </div>}
         {order.error && <p className="error" role="alert">{order.error.message}</p>}
         <button className="primary" disabled={order.isPending || update.isPending || !destinations.data?.length}>
           Submit sandbox checkout <ArrowRight size={16} />
@@ -195,7 +220,7 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
       <h2>Order history</h2>
       <Feedback error={history.error} pending={history.isPending}>
         {!history.data?.length && <p>Orders will appear here after checkout.</p>}
-        {history.data?.map(item => <button className="icon order-button" key={item.id} onClick={() => setSelected(item.id)}>
+        {history.data?.map(item => <button className="icon order-button" key={item.id} onClick={() => { setConfirmCancel(false); cancel.reset(); setSelected(item.id); }}>
           {item.destination} · {item.status.replaceAll('_', ' ')} · {money.format(item.merchandise + item.shipping)}
         </button>)}
       </Feedback>
@@ -210,6 +235,17 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
           <ul>{detail.data.shipments.map(shipment => <li key={shipment.id}>
             {shipment.city} · {shipment.status} · estimated {shipment.estimatedDays} day(s)
           </li>)}</ul>
+          {!!detail.data.payments.length && <><h3>Sandbox payment activity</h3>
+            <ul>{detail.data.payments.map(payment => <li key={payment.reference}>
+              {payment.kind} · {payment.outcome} · {money.format(payment.amount)}
+            </li>)}</ul></>}
+          {detail.data.order.status === 'CONFIRMED' && !confirmCancel &&
+            <button className="icon" onClick={() => setConfirmCancel(true)}>Cancel order</button>}
+          {confirmCancel && <div className="actions">
+            <button className="primary" disabled={cancel.isPending} onClick={() => cancel.mutate(selected)}>Confirm cancellation and refund</button>
+            <button className="icon" disabled={cancel.isPending} onClick={() => setConfirmCancel(false)}>Keep order</button>
+          </div>}
+          {cancel.error && <p className="error" role="alert">{cancel.error.message}</p>}
           <h3>Timeline</h3><ol>{detail.data.timeline.map((event, index) => <li key={index}>{event}</li>)}</ol>
         </article>}
       </Feedback>}

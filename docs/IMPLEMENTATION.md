@@ -12,13 +12,15 @@
 
 - [x] Configure durable JWT key rings and key rotation, refresh-token rotation and replay detection, and server-side logout.
 
+- [x] Add read-only delivery quotes, a sandbox payment provider and ledger, timeout compensation, and pre-pick cancellation with a full sandbox refund.
+
 ## Remaining acceptance work
 
 | Area | Outstanding work |
 | --- | --- |
 | Security | Remaining admin endpoints, expanded authorization coverage, live rolling-rotation verification across replicas, and trusted per-client proxy rate limits for hosted use. |
-| Catalog and customer experiences | Add delivery previews, cancellation, returns and refund pages. |
-| Payments and inventory | Introduce a provider interface and separate transaction ledger. Add asynchronous reservation expiry, timeout/reconciliation, cancellation compensation, partial refund and return workflows, inventory audit/movements, transfers and low-stock alerts. |
+| Catalog and customer experiences | Add post-delivery return requests and partial refund pages. |
+| Payments and inventory | Add asynchronous payment and reservation expiry, reconciliation, partial refunds and return workflows, inventory movement history, transfers and low-stock alerts. |
 | Operations, Warehouse and Admin | Extend operations beyond order counts and warehouse beyond shipment tasks. Add detailed order and shipment search, candidate and policy inspection, changeable/versioned policies, dashboard drill-downs, inventory and transfer workspaces, and the remaining Administration Console modules. |
 | Kafka and auditing | Add dedicated dead-letter topic, configurable retry tiers, operational alert consumers, richer actor and correlation metadata, replay tooling and failure-injection tests. |
 | Lab and release | Add service-level constraints and individual score breakdowns, expanded charts, OpenAPI, full JUnit integration and frontend component suites, role-wide accessibility review and browser coverage, Java dependency audit, Windows Docker Desktop verification, and a PR after acceptance. |

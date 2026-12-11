@@ -17,21 +17,29 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class Orders {
-    enum Payment { APPROVE, DECLINE }
+    enum Payment { APPROVE, DECLINE, TIMEOUT }
     record CartLine(String sku, String name, int quantity, BigDecimal price) {}
     record Hub(long id, String city, double lat, double lon, BigDecimal base, int capacity, boolean online) {}
     record OrderView(String id, String destination, String status, BigDecimal merchandise, BigDecimal shipping) {}
     record ShipmentView(String id, String city, String status, int estimatedDays) {}
-    record OrderDetail(OrderView order, List<ShipmentView> shipments, List<String> timeline) {}
+    record PaymentView(String reference, String kind, String outcome, BigDecimal amount) {}
+    record OrderDetail(OrderView order, List<ShipmentView> shipments, List<String> timeline, List<PaymentView> payments) {}
+    record DeliveryQuote(String destination, BigDecimal merchandise, BigDecimal shipping, int estimatedDays,
+                         int shipmentCount, Map<String, Integer> unfulfilled) {}
+    private record Plan(List<Hub> hubs, BigDecimal merchandise, AllocationEngine.Comparison comparison,
+                        AllocationEngine.Decision decision) {}
+    private record StockReturn(long warehouse, String sku, int quantity) {}
     record Task(String id, String orderId, String city, String status, String destination) {}
 
     private final JdbcClient db;
     private final ObjectMapper json;
+    private final PaymentProvider paymentProvider;
     private final AllocationEngine allocation = new AllocationEngine();
 
-    Orders(JdbcClient db, ObjectMapper json) {
+    Orders(JdbcClient db, ObjectMapper json, PaymentProvider paymentProvider) {
         this.db = db;
         this.json = json;
+        this.paymentProvider = paymentProvider;
     }
 
     List<CartLine> cart(long user) {
@@ -69,6 +77,74 @@ class Orders {
         }
         List<CartLine> cart = cart(customer);
         if (cart.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Add products before checking out.");
+        Plan plan = plan(cart,city,true);
+        var decision = plan.decision();
+        BigDecimal merchandise = plan.merchandise();
+        if (!decision.unfulfilled().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The network cannot fulfil this basket.");
+        }
+        db.sql("""
+            insert into customer_order (id, customer_id, destination, address, status, merchandise, shipping, decision)
+            values (?, ?, ?, ?, 'INVENTORY_RESERVED', ?, ?, ?)
+            """).params(id, customer, city, address, merchandise, decision.shipping(), encodeDecision(plan.comparison())).update();
+        for (CartLine line : cart) {
+            db.sql("insert into order_line values (?, ?, ?, ?)").params(id, line.sku(), line.quantity(), line.price()).update();
+        }
+        recordEvent(id, customer, "InventoryReserved");
+        Map<String, Long> hubIds = new LinkedHashMap<>();
+        plan.hubs().forEach(hub -> hubIds.put(hub.city(), hub.id()));
+        for (var shipment : decision.shipments()) {
+            long hub = hubIds.get(shipment.warehouse());
+            shipment.items().forEach((sku, quantity) -> {
+                int updated = db.sql("""
+                    update inventory set reserved = reserved + ?
+                    where warehouse_id = ? and sku = ? and on_hand - reserved >= ?
+                    """).params(quantity, hub, sku, quantity).update();
+                if (updated != 1) throw new IllegalStateException("Allocation exceeded locked inventory.");
+            });
+        }
+
+        BigDecimal amount = merchandise.add(decision.shipping());
+        var charge = paymentProvider.charge(id,amount,payment);
+        recordPayment(id,"CHARGE",charge,amount);
+        boolean approved = charge.outcome() == PaymentProvider.Outcome.SUCCEEDED;
+        boolean timedOut = charge.outcome() == PaymentProvider.Outcome.TIMED_OUT;
+        recordEvent(id, customer, approved ? "PaymentConfirmed" : timedOut ? "PaymentTimedOut" : "PaymentFailed");
+        for (var shipment : decision.shipments()) {
+            long hub = hubIds.get(shipment.warehouse());
+            String shipmentId = UUID.randomUUID().toString();
+            if (approved) {
+                db.sql("insert into shipment values (?, ?, ?, 'READY', ?)")
+                    .params(shipmentId, id, hub, shipment.days()).update();
+            }
+            shipment.items().forEach((sku, quantity) -> {
+                db.sql("""
+                    update inventory set reserved = reserved - ?, on_hand = on_hand - ?
+                    where warehouse_id = ? and sku = ?
+                    """).params(quantity, approved ? quantity : 0, hub, sku).update();
+                if (approved) {
+                    db.sql("insert into shipment_line values (?, ?, ?)").params(shipmentId, sku, quantity).update();
+                }
+            });
+        }
+        String status = approved ? "CONFIRMED" : timedOut ? "PAYMENT_TIMED_OUT" : "PAYMENT_FAILED";
+        db.sql("update customer_order set status = ? where id = ?").params(status, id).update();
+        if (approved) db.sql("delete from cart_line where customer_id = ?").param(customer).update();
+        else recordEvent(id, customer, "InventoryReleased");
+        return new OrderView(id, city, status, merchandise, decision.shipping());
+    }
+
+    @Transactional(readOnly = true)
+    DeliveryQuote quote(long customer, String city) {
+        var cart = cart(customer);
+        if (cart.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Add products before previewing delivery.");
+        Plan plan = plan(cart,city,false);
+        var decision = plan.decision();
+        return new DeliveryQuote(city,plan.merchandise(),decision.shipping(),decision.days(),
+                                 decision.shipments().size(),decision.unfulfilled());
+    }
+
+    private Plan plan(List<CartLine> cart, String city, boolean lockInventory) {
         List<Hub> hubs = db.sql("""
             select id, city, latitude, longitude, shipping_base, capacity, online from warehouse order by id
             """).query((rs, row) -> new Hub(rs.getLong(1), rs.getString(2), rs.getDouble(3), rs.getDouble(4),
@@ -77,7 +153,8 @@ class Orders {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown destination."));
         Map<Long, Map<String, Integer>> availability = new LinkedHashMap<>();
         // The demo network is small. Lock its inventory rows in primary-key order before planning.
-        db.sql("select warehouse_id, sku, on_hand - reserved from inventory order by warehouse_id, sku for update")
+        db.sql("select warehouse_id, sku, on_hand - reserved from inventory order by warehouse_id, sku"
+            + (lockInventory ? " for update" : ""))
             .query((rs, row) -> {
                 availability.computeIfAbsent(rs.getLong(1), ignored -> new LinkedHashMap<>())
                     .put(rs.getString(2), rs.getInt(3));
@@ -97,54 +174,46 @@ class Orders {
         }).toList(), 35, 40, 25);
         var decision = comparison.decisions().stream()
             .filter(value -> value.strategy() == AllocationEngine.Strategy.BALANCED).findFirst().orElseThrow();
-        if (!decision.unfulfilled().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The network cannot fulfil this basket.");
-        }
-        db.sql("""
-            insert into customer_order (id, customer_id, destination, address, status, merchandise, shipping, decision)
-            values (?, ?, ?, ?, 'INVENTORY_RESERVED', ?, ?, ?)
-            """).params(id, customer, city, address, merchandise, decision.shipping(), encodeDecision(comparison)).update();
-        for (CartLine line : cart) {
-            db.sql("insert into order_line values (?, ?, ?, ?)").params(id, line.sku(), line.quantity(), line.price()).update();
-        }
-        recordEvent(id, customer, "InventoryReserved");
-        Map<String, Long> hubIds = new LinkedHashMap<>();
-        hubs.forEach(hub -> hubIds.put(hub.city(), hub.id()));
-        for (var shipment : decision.shipments()) {
-            long hub = hubIds.get(shipment.warehouse());
-            shipment.items().forEach((sku, quantity) -> {
-                int updated = db.sql("""
-                    update inventory set reserved = reserved + ?
-                    where warehouse_id = ? and sku = ? and on_hand - reserved >= ?
-                    """).params(quantity, hub, sku, quantity).update();
-                if (updated != 1) throw new IllegalStateException("Allocation exceeded locked inventory.");
-            });
-        }
+        return new Plan(hubs,merchandise,comparison,decision);
+    }
 
-        boolean approved = payment == Payment.APPROVE;
-        recordEvent(id, customer, approved ? "PaymentConfirmed" : "PaymentFailed");
-        for (var shipment : decision.shipments()) {
-            long hub = hubIds.get(shipment.warehouse());
-            String shipmentId = UUID.randomUUID().toString();
-            if (approved) {
-                db.sql("insert into shipment values (?, ?, ?, 'READY', ?)")
-                    .params(shipmentId, id, hub, shipment.days()).update();
-            }
-            shipment.items().forEach((sku, quantity) -> {
-                db.sql("""
-                    update inventory set reserved = reserved - ?, on_hand = on_hand - ?
-                    where warehouse_id = ? and sku = ?
-                    """).params(quantity, approved ? quantity : 0, hub, sku).update();
-                if (approved) {
-                    db.sql("insert into shipment_line values (?, ?, ?)").params(shipmentId, sku, quantity).update();
-                }
-            });
+    @Transactional
+    OrderDetail cancel(long customer, String orderId) {
+        String status = db.sql("select status from customer_order where id=? and customer_id=? for update")
+            .params(orderId,customer).query(String.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Order not found."));
+        if (status.equals("CANCELLED")) return detail(customer,orderId);
+        if (!status.equals("CONFIRMED")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Only orders awaiting picking can be cancelled.");
         }
-        String status = approved ? "CONFIRMED" : "PAYMENT_FAILED";
-        db.sql("update customer_order set status = ? where id = ?").params(status, id).update();
-        if (approved) db.sql("delete from cart_line where customer_id = ?").param(customer).update();
-        else recordEvent(id, customer, "InventoryReleased");
-        return new OrderView(id, city, status, merchandise, decision.shipping());
+        BigDecimal capture = db.sql("""
+            select amount from payment_transaction where order_id=? and kind='CHARGE' and outcome='SUCCEEDED'
+            """).param(orderId).query(BigDecimal.class).optional()
+            .orElseThrow(() -> new IllegalStateException("Confirmed order has no captured payment."));
+        var stock = db.sql("""
+            select s.warehouse_id,l.sku,sum(l.quantity) from shipment s
+            join shipment_line l on l.shipment_id=s.id where s.order_id=?
+            group by s.warehouse_id,l.sku order by s.warehouse_id,l.sku
+            """).param(orderId).query((rs,row) -> new StockReturn(rs.getLong(1),rs.getString(2),rs.getInt(3))).list();
+        var refund = paymentProvider.refund(orderId,capture);
+        if (refund.outcome() != PaymentProvider.Outcome.SUCCEEDED) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"The sandbox refund was unsuccessful.");
+        }
+        recordPayment(orderId,"REFUND",refund,capture);
+        for (StockReturn item : stock) {
+            db.sql("update inventory set on_hand=on_hand+? where warehouse_id=? and sku=?")
+                .params(item.quantity(),item.warehouse(),item.sku()).update();
+        }
+        db.sql("update shipment set status='CANCELLED' where order_id=?").param(orderId).update();
+        db.sql("update customer_order set status='CANCELLED' where id=?").param(orderId).update();
+        recordEvent(orderId,customer,"OrderCancelled");
+        recordEvent(orderId,customer,"PaymentRefunded");
+        return detail(customer,orderId);
+    }
+
+    private void recordPayment(String order, String kind, PaymentProvider.Result result, BigDecimal amount) {
+        db.sql("insert into payment_transaction (order_id,reference,kind,outcome,amount) values (?,?,?,?,?)")
+            .params(order,result.reference(),kind,result.outcome().name(),amount).update();
     }
 
     List<OrderView> history(long customer) {
@@ -169,7 +238,9 @@ class Orders {
                                                                rs.getInt(4))).list();
         var events = db.sql("select event_type from order_event where order_id = ? order by id")
             .param(id).query(String.class).list();
-        return new OrderDetail(order, shipments, events);
+        var payments = db.sql("select reference,kind,outcome,amount from payment_transaction where order_id=? order by id")
+            .param(id).query((rs,row) -> new PaymentView(rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4))).list();
+        return new OrderDetail(order,shipments,events,payments);
     }
 
     List<Task> tasks(long manager) {

@@ -143,3 +143,28 @@ test('customer profile, wishlist and address mutations persist and are owner sco
   await api(path, { token, method: 'DELETE', status: 204 });
   assert.deepEqual(await api('shop/addresses', { token }), []);
 });
+
+test('delivery preview, timeout compensation and pre-pick cancellation use the same stock and payment ledger', async () => {
+  const token = await customer();
+  await cart(token, 'ESPRESSO-01', 45);
+  const quote = await api('shop/delivery-quote?destination=Mumbai', { token });
+  assert.deepEqual(quote.unfulfilled, {});
+  assert.ok(quote.shipmentCount > 1);
+  const timeout = await checkout(token, 'TIMEOUT');
+  const timedOut = await api('shop/orders/' + timeout.id, { token });
+  assert.equal(timeout.status, 'PAYMENT_TIMED_OUT');
+  assert.equal(timedOut.payments[0].outcome, 'TIMED_OUT');
+  assert.deepEqual(timedOut.timeline, ['InventoryReserved', 'PaymentTimedOut', 'InventoryReleased']);
+  const approved = await checkout(token, 'APPROVE');
+  assert.equal(approved.shipping, quote.shipping);
+  const path = 'shop/orders/' + approved.id + '/cancel';
+  const cancelled = await api(path, { token, method: 'POST' });
+  assert.equal(cancelled.order.status, 'CANCELLED');
+  assert.ok(cancelled.shipments.every(shipment => shipment.status === 'CANCELLED'));
+  assert.deepEqual(cancelled.payments.map(payment => payment.kind), ['CHARGE', 'REFUND']);
+  assert.equal(cancelled.payments[0].amount, cancelled.payments[1].amount);
+  const repeated = await api(path, { token, method: 'POST' });
+  assert.equal(repeated.payments.length, 2);
+  await cart(token, 'ESPRESSO-01', 45);
+  assert.equal((await checkout(token, 'APPROVE')).status, 'CONFIRMED');
+});

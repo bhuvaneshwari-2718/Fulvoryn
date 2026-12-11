@@ -45,6 +45,8 @@ async function main() {
     await page.getByLabel('Street address').fill('Fictional Playwright address');
     await page.getByRole('button', { name: 'Save address' }).click();
     await page.getByLabel('Use saved address').selectOption({label:'Playwright address'});
+    await page.getByRole('button', { name: 'Preview delivery' }).click();
+    await page.getByText(/Estimated total/).waitFor();
     const responsePromise = page.waitForResponse(response =>
       response.url().endsWith('/api/shop/checkout') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Submit sandbox checkout' }).click();
@@ -97,6 +99,17 @@ async function main() {
     await page.getByRole('button', { name: 'Save adjustment' }).click();
     await page.getByText(/Verified physical count/).first().waitFor();
     if (screenshots) await page.screenshot({ path: resolve(screenshots, 'administration.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(page, 'shopper');
+    await page.getByLabel('Search products').fill('Field journal');
+    await page.getByRole('button', { name: 'Add Field journal to cart' }).click();
+    await page.getByLabel('Use saved address').selectOption({label:'Playwright address'});
+    await page.getByRole('button', { name: 'Submit sandbox checkout' }).click();
+    await page.getByRole('button', { name: 'Cancel order', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm cancellation and refund' }).click();
+    await page.getByText('Status CANCELLED', { exact: true }).waitFor();
+    await page.getByText(/REFUND · SUCCEEDED/).waitFor();
+    if (screenshots) await page.screenshot({ path: resolve(screenshots, 'order-refund.png'), fullPage: true });
     assert.deepEqual(errors, []);
     console.log('Commerce browser flow passed: customer checkout, warehouse dispatch and delivery, customer tracking, operations metrics, admin inventory adjustment, five widths.');
   } finally {

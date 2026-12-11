@@ -37,6 +37,16 @@ class CommerceController {
         return orders.cart(account(principal));
     }
 
+    @GetMapping("/api/shop/delivery-quote")
+    Orders.DeliveryQuote quote(@AuthenticationPrincipal Jwt principal, @RequestParam String destination) {
+        return orders.quote(account(principal),destination);
+    }
+
+    @PostMapping("/api/shop/orders/{id}/cancel")
+    Orders.OrderDetail cancel(@AuthenticationPrincipal Jwt principal, @PathVariable UUID id) {
+        return orders.cancel(account(principal),id.toString());
+    }
+
     @PostMapping("/api/shop/checkout")
     Orders.OrderView checkout(@AuthenticationPrincipal Jwt principal, @Valid @RequestBody Checkout body) {
         return orders.checkout(account(principal), body.requestId(), body.destination(), body.address(), body.payment());

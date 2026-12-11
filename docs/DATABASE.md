@@ -16,3 +16,5 @@ Checkout locks the customer row before touching the cart. It locks the small net
 `V5__customer_catalog.sql` adds 24 parent products, four independently stocked variant SKUs and customer-owned profile, wishlist and saved-address records. It adds inventory rows without overwriting existing counts.
 
 `V6__login_sessions.sql` adds session expiry and revocation plus refresh credential digests. Used digests stay with their session until expiry so replay can be detected.
+
+`V7__payment_ledger.sql` records charge and refund outcomes and backfills charge outcomes from the previous synchronous checkout states. Cancellation restores quantities from the original shipment lines.
