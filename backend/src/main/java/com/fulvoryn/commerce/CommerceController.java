@@ -21,7 +21,7 @@ class CommerceController {
 
     record Quantity(@NotNull @Min(0) @Max(99) Integer quantity) {}
     record Checkout(@NotNull UUID requestId, @NotBlank @Size(max = 50) String destination,
-                    @NotBlank @Size(max = 255) String address, @NotNull Orders.Payment payment) {}
+                    @NotBlank @Size(max = 255) String address, @NotNull Orders.Payment payment, @Min(1) @Max(30) Integer maximumDays) {}
     record Transition(@NotBlank @Size(max = 20) String status) {}
     record Metric(String status, long orders) {}
 
@@ -38,8 +38,8 @@ class CommerceController {
     }
 
     @GetMapping("/api/shop/delivery-quote")
-    Orders.DeliveryQuote quote(@AuthenticationPrincipal Jwt principal, @RequestParam String destination) {
-        return orders.quote(account(principal),destination);
+    Orders.DeliveryQuote quote(@AuthenticationPrincipal Jwt principal, @RequestParam String destination, @RequestParam(required=false) @Min(1) @Max(30) Integer maximumDays) {
+        return orders.quote(account(principal),destination,maximumDays);
     }
 
     @PostMapping("/api/shop/orders/{id}/cancel")
@@ -49,7 +49,7 @@ class CommerceController {
 
     @PostMapping("/api/shop/checkout")
     Orders.OrderView checkout(@AuthenticationPrincipal Jwt principal, @Valid @RequestBody Checkout body) {
-        return orders.checkout(account(principal), body.requestId(), body.destination(), body.address(), body.payment());
+        return orders.checkout(account(principal), body.requestId(), body.destination(), body.address(), body.payment(),body.maximumDays());
     }
 
     @GetMapping("/api/shop/orders")

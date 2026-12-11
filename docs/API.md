@@ -10,7 +10,7 @@ All paths are served through the same Nginx origin. Protected requests send an A
 | GET `/api/shop/cart`, PUT `/api/shop/cart/{sku}` | Customer. Quantity zero removes the row. |
 | GET/PUT `/api/shop/profile`, GET/POST `/api/shop/addresses`, PUT/DELETE `/api/shop/addresses/{id}`, GET `/api/shop/wishlist`, PUT/DELETE `/api/shop/wishlist/{sku}` | Customer-only profile, address book and wishlist. Address IDs are scoped to the authenticated owner. |
 | POST `/api/shop/checkout` | Customer. Accepts a UUID request ID, destination, delivery address and APPROVE, DECLINE or TIMEOUT for immediate sandbox outcomes. ASYNC_APPROVE, ASYNC_DECLINE and ASYNC_TIMEOUT create a pending order; read order details for settlement. Retries with the same customer/request ID return the existing order. |
-| GET `/api/shop/delivery-quote?destination=…` | Customer. Uses the current cart and inventory snapshot without reserving stock. |
+| GET `/api/shop/delivery-quote?destination=…` | Customer. Uses current stock and the active policy without reserving stock. An optional maximumDays sets a stricter delivery constraint. |
 | POST `/api/shop/orders/{id}/cancel` | Customer. Cancels an owned order still awaiting picking, restores stock and records a sandbox refund. Repeat requests return the existing cancellation. |
 | GET `/api/shop/orders`, `/api/shop/orders/{id}` | Customer. Returns owned orders, shipment estimates, payment activity and timeline. |
 | GET `/api/warehouse/tasks`, POST `/api/warehouse/tasks/{id}/advance` | Warehouse manager. Advance requires the current status and an assigned warehouse. |
@@ -20,5 +20,8 @@ All paths are served through the same Nginx origin. Protected requests send an A
 | GET/POST `/api/shop/orders/{order}/returns` | Customer. Inspect eligibility and request a return for an owned delivered order item. |
 | GET `/api/admin/returns`, PUT `/api/admin/returns/{returnId}` | Administrator. Inspect the queue and resolve requests with RECEIVE or REJECT. Receipt records a partial merchandise refund. |
 | GET `/api/warehouse/inventory`, POST `/api/warehouse/transfers`, PUT `/api/warehouse/transfers/{transfer}/receive` | Warehouse manager. Inspect assigned stock and related transfers. Dispatch from an assigned source using a request UUID, then receive at the assigned destination. |
+
+| GET/POST `/api/admin/allocation-policies` | Administrator. Read history or publish a version using the expected active version. |
+| GET `/api/operations/allocation/{order}` | Operations. Inspect the stored policy, promise and candidate decision JSON for an order. |
 
 The running service publishes its OpenAPI JSON at `GET /api/openapi`. The generated spec includes request and response models, public operations, bearer authentication and role requirements for protected routes.

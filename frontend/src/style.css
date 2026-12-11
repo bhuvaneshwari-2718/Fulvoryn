@@ -80,3 +80,5 @@ tr.selected{background:#f3e6d9}
 .score-chart{list-style:none;padding:0;display:grid;gap:6px}
 .score-chart li{display:grid;grid-template-columns:minmax(90px,1fr) minmax(52px,2fr) 3ch;gap:8px;align-items:center}
 .score-chart meter{width:100%;accent-color:#193c2c}
+.policy-weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:12px}
+.policy-weights input{width:100%}

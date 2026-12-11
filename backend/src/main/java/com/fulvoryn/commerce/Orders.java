@@ -21,14 +21,14 @@ class Orders {
     enum Payment { APPROVE, DECLINE, TIMEOUT, ASYNC_APPROVE, ASYNC_DECLINE, ASYNC_TIMEOUT }
     record CartLine(String sku, String name, int quantity, BigDecimal price) {}
     record Hub(long id, String city, double lat, double lon, BigDecimal base, int capacity, boolean online) {}
-    record OrderView(String id, String destination, String status, BigDecimal merchandise, BigDecimal shipping) {}
+    record OrderView(String id, String destination, String status, BigDecimal merchandise, BigDecimal shipping, java.time.Instant promisedDeliveryAt) {}
     record ShipmentView(String id, String city, String status, int estimatedDays) {}
     record PaymentView(String reference, String kind, String outcome, BigDecimal amount) {}
     record OrderDetail(OrderView order, List<ShipmentView> shipments, List<String> timeline, List<PaymentView> payments) {}
     record DeliveryQuote(String destination, BigDecimal merchandise, BigDecimal shipping, int estimatedDays,
-                         int shipmentCount, Map<String, Integer> unfulfilled) {}
+                         int shipmentCount, Map<String, Integer> unfulfilled, long policyVersion, Integer deliveryLimitDays) {}
     private record Plan(List<Hub> hubs, BigDecimal merchandise, AllocationEngine.Comparison comparison,
-                        AllocationEngine.Decision decision) {}
+                        AllocationEngine.Decision decision, AllocationPolicies.Policy policy, Integer deliveryLimit) {}
     private record ReservedLine(long warehouse, String sku, int quantity, int days) {}
     private record Pending(long customer, BigDecimal amount, Payment payment, boolean expired) {}
     private record StockReturn(long warehouse, String sku, int quantity) {}
@@ -37,11 +37,12 @@ class Orders {
     private final JdbcClient db;
     private final ObjectMapper json;
     private final PaymentProvider paymentProvider;
+    private final AllocationPolicies policies;
     private final int settlementDelay;
     private final int reservationTtl;
     private final AllocationEngine allocation = new AllocationEngine();
 
-    Orders(JdbcClient db, ObjectMapper json, PaymentProvider paymentProvider,
+    Orders(JdbcClient db, ObjectMapper json, PaymentProvider paymentProvider, AllocationPolicies policies,
            @Value("${fulvoryn.payment.delay-seconds:5}") int settlementDelay,
            @Value("${fulvoryn.payment.reservation-ttl-seconds:30}") int reservationTtl) {
         if (settlementDelay < 1 || reservationTtl <= settlementDelay) {
@@ -52,6 +53,7 @@ class Orders {
         this.db = db;
         this.json = json;
         this.paymentProvider = paymentProvider;
+        this.policies = policies;
     }
 
     List<CartLine> cart(long user) {
@@ -79,7 +81,7 @@ class Orders {
     }
 
     @Transactional
-    OrderView checkout(long customer, UUID requestId, String city, String address, Payment payment) {
+    OrderView checkout(long customer, UUID requestId, String city, String address, Payment payment, Integer maximumDays) {
         lockAccount(customer);
         String id = UUID.nameUUIDFromBytes((customer + ":" + requestId).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
         var prior = history(customer).stream().filter(order -> order.id().equals(id)).findFirst();
@@ -89,16 +91,18 @@ class Orders {
         }
         List<CartLine> cart = cart(customer);
         if (cart.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Add products before checking out.");
-        Plan plan = plan(cart,city,true);
+        Plan plan = plan(cart,city,true,maximumDays);
         var decision = plan.decision();
         BigDecimal merchandise = plan.merchandise();
         if (!decision.unfulfilled().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The network cannot fulfil this basket.");
         }
         db.sql("""
-            insert into customer_order (id, customer_id, destination, address, status, merchandise, shipping, decision)
-            values (?, ?, ?, ?, 'INVENTORY_RESERVED', ?, ?, ?)
-            """).params(id, customer, city, address, merchandise, decision.shipping(), encodeDecision(plan.comparison())).update();
+            insert into customer_order (id,customer_id,destination,address,status,merchandise,shipping,decision,
+                policy_version,delivery_limit_days,promised_delivery_at)
+            values (?,?,?,?,'INVENTORY_RESERVED',?,?,?,?,?,timestampadd(DAY,?,current_timestamp(6)))
+            """).params(id,customer,city,address,merchandise,decision.shipping(),encodeDecision(plan.comparison()),
+                        plan.policy().version()).param(plan.deliveryLimit()).param(decision.days()).update();
         for (CartLine line : cart) {
             db.sql("insert into order_line values (?, ?, ?, ?)").params(id, line.sku(), line.quantity(), line.price()).update();
         }
@@ -144,7 +148,9 @@ class Orders {
                 }
             }
         }
-        return new OrderView(id, city, status, merchandise, decision.shipping());
+        return db.sql("""
+            select id,destination,status,merchandise,shipping,promised_delivery_at from customer_order where id=?
+            """).param(id).query(this::orderView).single();
     }
 
     List<String> duePayments() {
@@ -210,16 +216,18 @@ class Orders {
     }
 
     @Transactional(readOnly = true)
-    DeliveryQuote quote(long customer, String city) {
+    DeliveryQuote quote(long customer, String city, Integer maximumDays) {
         var cart = cart(customer);
         if (cart.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Add products before previewing delivery.");
-        Plan plan = plan(cart,city,false);
+        Plan plan = plan(cart,city,false,maximumDays);
         var decision = plan.decision();
         return new DeliveryQuote(city,plan.merchandise(),decision.shipping(),decision.days(),
-                                 decision.shipments().size(),decision.unfulfilled());
+                                 decision.shipments().size(),decision.unfulfilled(),plan.policy().version(),plan.deliveryLimit());
     }
 
-    private Plan plan(List<CartLine> cart, String city, boolean lockInventory) {
+    private Plan plan(List<CartLine> cart, String city, boolean lockInventory, Integer maximumDays) {
+        var policy = policies.active();
+        Integer limit = policy.effectiveLimit(maximumDays);
         List<Hub> hubs = db.sql("""
             select id, city, latitude, longitude, shipping_base, capacity, online from warehouse order by id
             """).query((rs, row) -> new Hub(rs.getLong(1), rs.getString(2), rs.getDouble(3), rs.getDouble(4),
@@ -246,10 +254,11 @@ class Orders {
             BigDecimal cost = hub.base().add(BigDecimal.valueOf(km * 0.04)).setScale(2, RoundingMode.HALF_UP);
             return new AllocationEngine.Warehouse(hub.city(), hub.online(), hub.capacity(),
                 availability.getOrDefault(hub.id(), Map.of()), cost, 1 + (int) Math.ceil(km / 650));
-        }).toList(), 35, 40, 25);
+        }).toList(),policy.costWeight(),policy.speedWeight(),policy.splitWeight(),
+            limit == null ? Integer.MAX_VALUE : limit);
         var decision = comparison.decisions().stream()
-            .filter(value -> value.strategy() == AllocationEngine.Strategy.BALANCED).findFirst().orElseThrow();
-        return new Plan(hubs,merchandise,comparison,decision);
+            .filter(value -> value.strategy() == policy.strategy()).findFirst().orElseThrow();
+        return new Plan(hubs,merchandise,comparison,decision,policy,limit);
     }
 
     @Transactional
@@ -291,20 +300,24 @@ class Orders {
             .params(order,result.reference(),kind,result.outcome().name(),amount).update();
     }
 
+    private OrderView orderView(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+        var promise = rs.getTimestamp(6);
+        return new OrderView(rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),
+                             rs.getBigDecimal(5),promise == null ? null : promise.toInstant());
+    }
+
     List<OrderView> history(long customer) {
         return db.sql("""
-            select id, destination, status, merchandise, shipping from customer_order
+            select id, destination, status, merchandise, shipping, promised_delivery_at from customer_order
             where customer_id = ? order by created_at desc, id
-            """).param(customer).query((rs, row) -> new OrderView(rs.getString(1), rs.getString(2), rs.getString(3),
-                                                               rs.getBigDecimal(4), rs.getBigDecimal(5))).list();
+            """).param(customer).query(this::orderView).list();
     }
 
     OrderDetail detail(long customer, String id) {
         OrderView order = db.sql("""
-            select id, destination, status, merchandise, shipping from customer_order where id = ? and customer_id = ?
+            select id, destination, status, merchandise, shipping, promised_delivery_at from customer_order where id = ? and customer_id = ?
             """).params(id, customer)
-            .query((rs, row) -> new OrderView(rs.getString(1), rs.getString(2), rs.getString(3),
-                                             rs.getBigDecimal(4), rs.getBigDecimal(5)))
+            .query(this::orderView)
             .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
         var shipments = db.sql("""
             select s.id, w.city, s.status, s.estimated_days from shipment s

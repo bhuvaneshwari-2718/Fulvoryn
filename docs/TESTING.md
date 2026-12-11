@@ -18,3 +18,5 @@ node --test frontend/scripts/reconciliation-api.cjs
 Set `FULVORYN_URL` if the local Docker port differs from 8080. The deferred tests cover concurrent submission of one request ID, single capture and refund, an observable reservation hold, timeout recovery, and declined payment compensation. The test suite uses the real MySQL database and the sandbox provider. Browser scripts use Playwright and accept `FULVORYN_CHROMIUM` for a supplied Chromium executable.
 
 A complete Java dependency audit and independent Windows Docker Desktop run remain pending. The cloud build can package host-built artifacts using `FULVORYN_BUILD_TARGET=prebuilt`. Leave persisted data intact when rebuilding.
+
+Run `node --test frontend/scripts/policies-api.cjs` to verify production policy publication, stale-update rejection, historical order inspection, and delivery promises. This test changes the active policy temporarily and should run in the isolated test project.

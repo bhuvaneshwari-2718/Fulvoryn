@@ -4,18 +4,19 @@ import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { Administration } from './admin';
 import { AdminReturns, CustomerReturns } from './returns';
 import { WarehouseInventory } from './transfers';
+import { AllocationInspection, PolicyAdministration } from './policies';
 import { CatalogPhoto } from './catalog-photo';
 import { CustomerSettings, ProductDetails, ProductLink, type Address, type Product } from './customer';
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 type Session = { token: string; email: string; role: string; refreshToken: string; expiresAt: string };
 type CartLine = { sku: string; name: string; quantity: number; price: number };
-type Order = { id: string; destination: string; status: string; merchandise: number; shipping: number };
+type Order = { id: string; destination: string; status: string; merchandise: number; shipping: number; promisedDeliveryAt: string | null };
 type Shipment = { id: string; city: string; status: string; estimatedDays: number };
 type Payment = { reference: string; kind: string; outcome: string; amount: number };
 type OrderDetail = { order: Order; shipments: Shipment[]; timeline: string[]; payments: Payment[] };
 type DeliveryQuote = { destination: string; merchandise: number; shipping: number; estimatedDays: number;
-  shipmentCount: number; unfulfilled: Record<string, number> };
+  shipmentCount: number; unfulfilled: Record<string, number>; policyVersion: number; deliveryLimitDays: number | null };
 type Task = { id: string; city: string; status: string; destination: string };
 type Page = { products: Product[]; matchingProducts: number; pageCount: number };
 type Metric = { status: string; orders: number };
@@ -113,6 +114,7 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
   const [settings, setSettings] = useState(false);
   const [destination, setDestination] = useState('');
   const [street, setStreet] = useState('');
+  const [maximumDays, setMaximumDays] = useState('');
   const [confirmCancel, setConfirmCancel] = useState(false);
   const addresses = useQuery({ queryKey: ['addresses', token], queryFn: () => request<Address[]>('shop/addresses', token) });
   const wishes = useQuery({ queryKey: ['wishlist', token], queryFn: () => request<Product[]>('shop/wishlist', token) });
@@ -133,7 +135,9 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
     refetchInterval: query => query.state.data?.order.status === 'PAYMENT_PENDING' ? 1500 : false,
   });
   const quote = useMutation({
-    mutationFn: (city: string) => request<DeliveryQuote>('shop/delivery-quote?destination=' + encodeURIComponent(city), token),
+    mutationFn: (city: string) => request<DeliveryQuote>('shop/delivery-quote?' + new URLSearchParams({
+      destination: city, ...(maximumDays && { maximumDays }),
+    }), token),
   });
   const cancel = useMutation({
     mutationFn: (id: string) => request<OrderDetail>('shop/orders/' + id + '/cancel', token, 'POST'),
@@ -149,7 +153,7 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
   });
   const order = useMutation({
     mutationFn: (data: FormData) => request<Order>('shop/checkout', token, 'POST', {
-      requestId, destination: data.get('destination'), address: data.get('address'), payment: data.get('payment'),
+      requestId, destination: data.get('destination'), address: data.get('address'), payment: data.get('payment'), maximumDays: Number(maximumDays) || null,
     }),
     onSuccess: result => {
       quote.reset();
@@ -205,6 +209,9 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
         </select></label>
         {destinations.error && <p className="error" role="alert">{destinations.error.message}</p>}
         <label>Delivery address<input name="address" value={street} onChange={event => setStreet(event.target.value)} required maxLength={255} autoComplete="street-address" /></label>
+        <label>Maximum delivery days (optional)
+          <input type="number" min={1} max={30} value={maximumDays}
+            onChange={event => { quote.reset(); setMaximumDays(event.target.value); }} /></label>
         <label>Sandbox payment<select name="payment"><option value="APPROVE">Approve payment</option><option value="DECLINE">Decline payment</option><option value="TIMEOUT">Simulate payment timeout</option>
           <option value="ASYNC_APPROVE">Approve after a short delay</option>
           <option value="ASYNC_DECLINE">Decline after a short delay</option>
@@ -216,7 +223,7 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
           {Object.keys(quote.data.unfulfilled).length ? <p>The network cannot currently fulfil this cart.</p>
             : <p>Estimated {quote.data.estimatedDays} day(s) in {quote.data.shipmentCount} shipment(s).
               Shipping {money.format(quote.data.shipping)}. Estimated total {money.format(quote.data.shipping + quote.data.merchandise)}.</p>}
-          <p className="muted">Checkout rechecks availability before reserving inventory.</p>
+          <p className="muted">Policy version {quote.data.policyVersion}. Checkout rechecks availability before reserving inventory.</p>
         </div>}
         {order.error && <p className="error" role="alert">{order.error.message}</p>}
         <button className="primary" disabled={order.isPending || update.isPending || !destinations.data?.length}>
@@ -238,6 +245,7 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
           <p>Order {detail.data.order.id}</p>
           <p>Status {detail.data.order.status.replaceAll('_', ' ')}</p>
           <p>Shipping {money.format(detail.data.order.shipping)}</p>
+          {detail.data.order.promisedDeliveryAt && <p>Delivery promise {new Date(detail.data.order.promisedDeliveryAt).toLocaleDateString()}</p>}
           <h3>Tracking</h3>
           {detail.data.shipments.length === 0 && <p>No shipment created.</p>}
           <ul>{detail.data.shipments.map(shipment => <li key={shipment.id}>
@@ -350,8 +358,8 @@ export function Commerce() {
           {logout.error && <p className="error" role="alert">{logout.error.message}</p>}</div>
         {session.role === 'CUSTOMER' && <CustomerShop session={session} product={product} navigate={navigate} />}
         {session.role === 'WAREHOUSE_MANAGER' && <><Warehouse token={session.token} /><WarehouseInventory token={session.token} request={request} /></>}
-        {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}
-        {session.role === 'ADMIN' && <><Administration token={session.token} request={request} /><AdminReturns token={session.token} request={request} /></>}
+        {session.role === 'OPERATIONS_MANAGER' && <><Operations token={session.token} /><AllocationInspection token={session.token} request={request} /></>}
+        {session.role === 'ADMIN' && <><Administration token={session.token} request={request} /><AdminReturns token={session.token} request={request} /><PolicyAdministration token={session.token} request={request} /></>}
       </>}
     </main>
   </>;

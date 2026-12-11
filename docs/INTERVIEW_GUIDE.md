@@ -11,3 +11,5 @@
 - How are failed messages isolated? The Kafka error handler retries processing failures within a configured budget and sends poison records to a dead-letter topic. The broker integration test sends an unsupported schema followed by a valid marker to confirm the partition keeps progressing.
 
 - What happens if payment never returns? A deferred reservation persists its expiry with the order. The worker takes the pending order lock and atomically posts one timeout, releases reserved stock, and publishes the resulting event through the outbox.
+
+- Why version allocation policies? Editing the active policy creates a new immutable version. Operations can still explain an older order using the weights, strategy, candidate scores and explanation saved at checkout.

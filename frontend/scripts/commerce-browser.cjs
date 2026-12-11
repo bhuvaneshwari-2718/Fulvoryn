@@ -101,10 +101,18 @@ async function main() {
     await signIn(page, 'operations');
     await page.getByRole('heading', { name: 'Orders by status' }).waitFor();
     await page.getByText('DELIVERED', { exact: true }).waitFor();
+    await page.getByLabel('Order UUID').fill(order.id);
+    await page.getByRole('button', { name: 'Inspect allocation' }).click();
+    await page.getByRole('region', { name: 'Stored allocation candidates' }).waitFor();
+    await page.getByText(/Selected hubs: Mumbai/).waitFor();
     if (screenshots) await page.screenshot({ path: resolve(screenshots, 'operations.png'), fullPage: true });
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'admin');
     await page.getByRole('heading', { name: 'Inventory control' }).waitFor();
+    await page.getByRole('heading', { name: 'Policy history' }).waitFor();
+    await page.getByLabel('Policy change reason').fill('Browser verified policy ' + order.id);
+    await page.getByRole('button', { name: 'Publish policy version' }).click();
+    await page.getByText(new RegExp('Browser verified policy ' + order.id)).waitFor();
     await page.getByRole('button', { name: 'Adjust Field journal in Chennai' }).click();
     const count = page.getByLabel('New stock count');
     await count.fill(String(Number(await count.inputValue()) + 1));

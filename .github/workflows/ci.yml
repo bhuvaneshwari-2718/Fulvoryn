@@ -31,6 +31,7 @@ jobs:
       - run: node --test frontend/scripts/returns-api.cjs
       - run: node --test frontend/scripts/transfers-api.cjs
       - run: node --test frontend/scripts/reconciliation-api.cjs
+      - run: node --test frontend/scripts/policies-api.cjs
       - run: FULVORYN_URL=http://127.0.0.1:8080 node frontend/scripts/smoke.cjs
       - run: bash scripts/verify-events.sh
       - run: bash scripts/verify-dead-letter.sh
