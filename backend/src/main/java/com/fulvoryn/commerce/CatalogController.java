@@ -37,19 +37,27 @@ class CatalogController {
 
     @GetMapping("/api/catalog/{sku}")
     ProductDetail product(@PathVariable String sku) {
-        var product = products.findById(sku).map(Product::view).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found."));
-        String family = db.sql("select coalesce(family_sku,sku) from product where sku=?")
-            .param(sku).query(String.class).single();
+        String family = db.sql("""
+            select coalesce(p.family_sku,p.sku) from product p join product root on root.sku=coalesce(p.family_sku,p.sku)
+            where p.sku=? and p.enabled=true and root.enabled=true
+            """).param(sku).query(String.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Product not found."));
+        var product = products.findById(sku).map(Product::view).orElseThrow();
         var variants = db.sql("""
             select p.sku,coalesce(p.variant_name,'Original'),p.price,coalesce(sum(i.on_hand-i.reserved),0)
             from product p left join inventory i on p.sku=i.sku
-            where p.sku=? or p.family_sku=?
+            where p.enabled=true and (p.sku=? or p.family_sku=?)
             group by p.sku,p.variant_name,p.price order by p.sku
             """).params(family,family).query((rs, row) ->
                 new Variant(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getInt(4))).list();
         return new ProductDetail(product.sku(),product.name(),product.category(),product.description(),
                                  product.price(),family,variants);
+    }
+
+    @GetMapping("/api/catalog/categories")
+    List<String> categories() {
+        return db.sql("select distinct category from product where enabled=true and family_sku is null order by category")
+            .query(String.class).list();
     }
 
     @GetMapping("/api/catalog/destinations")

@@ -88,7 +88,7 @@ class AccountsController {
     }
 
     private Account find(String email) {
-        return db.sql("select id, email, password_hash, role from account where email = ?").param(email)
+        return db.sql("select id, email, password_hash, role from account where email = ? and enabled=true").param(email)
             .query((rs, index) -> new Account(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)))
             .optional().orElse(null);
     }
@@ -107,7 +107,7 @@ class AccountsController {
     }
 
     private Session open(Account account) {
-        return issue(sessions.open(account.id(), account.email(), account.role()));
+        return issue(sessions.open(account.id()));
     }
 
     private Session issue(LoginSessions.Grant grant) {

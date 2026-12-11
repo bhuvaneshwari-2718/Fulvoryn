@@ -19,7 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/warehouse")
 class WarehouseTransfers {
     private final JdbcClient db;
-    WarehouseTransfers(JdbcClient db) { this.db = db; }
+    private final InventoryLedger inventory;
+    WarehouseTransfers(JdbcClient db, InventoryLedger inventory) { this.db = db; this.inventory = inventory; }
 
     record Stock(long warehouseId, String city, String sku, String product, int available) {}
     record Hub(long id, String city) {}
@@ -69,10 +70,9 @@ class WarehouseTransfers {
         } catch (DuplicateKeyException duplicate) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"This transfer identifier is already in use.");
         }
-        int updated = db.sql("""
-            update inventory set on_hand=on_hand-? where warehouse_id=? and sku=? and on_hand-reserved>=?
-            """).params(body.quantity(),body.source(),body.sku(),body.quantity()).update();
-        if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient available stock.");
+        if (!inventory.change(body.source(),body.sku(),-body.quantity(),0,InventoryLedger.Movement.TRANSFER_OUT,id,user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient available stock.");
+        }
         return transfers(user).stream().filter(transfer -> transfer.id().equals(id)).findFirst().orElseThrow();
     }
 
@@ -91,9 +91,9 @@ class WarehouseTransfers {
         int changed = db.sql("""
             update stock_transfer set received_by=?,received_at=current_timestamp(6) where id=? and received_at is null
             """).params(user,id).update();
-        if (changed == 1) {
-            db.sql("update inventory set on_hand=on_hand+? where warehouse_id=? and sku=?")
-                .params(row.quantity(),row.warehouse(),row.sku()).update();
+        if (changed == 1 && !inventory.change(row.warehouse(),row.sku(),row.quantity(),0,
+                                              InventoryLedger.Movement.TRANSFER_IN,id,user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Destination stock limit exceeded.");
         }
         Instant receivedAt = db.sql("select received_at from stock_transfer where id=? for update")
             .param(id).query((rs,index) -> rs.getTimestamp(1).toInstant()).single();

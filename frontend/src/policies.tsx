@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 type Api = <T>(path: string, token?: string, method?: string, body?: unknown) => Promise<T>;
@@ -72,8 +71,9 @@ export function PolicyAdministration({ token, request }: { token: string; reques
   </section>;
 }
 
-export function AllocationInspection({ token, request }: { token: string; request: Api }) {
-  const [order, setOrder] = useState('');
+export function AllocationInspection({ token, request, order, setOrder }: {
+  token: string; request: Api; order: string; setOrder: (order: string) => void;
+}) {
   const query = useQuery({
     queryKey: ['allocation-inspection', token, order],
     queryFn: () => request<Inspection>('operations/allocation/' + encodeURIComponent(order), token),

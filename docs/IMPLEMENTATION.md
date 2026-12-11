@@ -28,13 +28,16 @@
 
 - [x] Version production allocation policies, apply order delivery limits, and expose persisted candidate comparisons.
 
+- [x] Add operations order and shipment search, inventory drill-downs, stock movement history, and transactional low-stock alert state.
+- [x] Add administrative account status and role changes, product creation and visibility controls, and warehouse operating settings.
+
 ## Remaining acceptance work
 
 | Area | Outstanding work |
 | --- | --- |
-| Security | Remaining admin endpoints, expanded authorization coverage, live rolling-rotation verification across replicas, and trusted per-client proxy rate limits for hosted use. |
+| Security | Warehouse assignment administration, expanded authorization coverage, live rolling-rotation verification across replicas, and trusted per-client proxy rate limits for hosted use. |
 | Catalog and customer experiences | Add return shipping logistics, warehouse inspection and disposition. |
-| Payments and inventory | Add unified inventory movement history and proactive low-stock alerts. External provider integration is outside the sandbox workflow. |
-| Operations, Warehouse and Admin | Extend operations beyond order counts and warehouse beyond shipment tasks. Add detailed order and shipment search, dashboard drill-downs, administrative and operations inventory drill-downs, and the remaining Administration Console modules. |
+| Payments and inventory | Add event-driven delivery for low-stock notifications. External provider integration is outside the sandbox workflow. |
+| Operations, Warehouse and Admin | Add warehouse assignment administration, remaining dashboard analytics and management modules, and warehouse return inspection and disposition. |
 | Kafka and auditing | Add operational alert consumers, richer event tracing, dead-letter replay tooling and transient broker failure verification. |
 | Lab and release | Add comprehensive error response examples, full JUnit integration and frontend component suites, role-wide accessibility review and browser coverage, Java dependency audit, Windows Docker Desktop verification, and a PR after acceptance. |

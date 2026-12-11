@@ -7,6 +7,20 @@ const url = process.env.FULVORYN_URL || 'http://127.0.0.1:8080';
 const password = process.env.FULVORYN_DEMO_PASSWORD;
 const screenshots = process.env.FULVORYN_SCREENSHOT_DIR;
 
+async function capture(page, name) {
+  if (!screenshots) return;
+  await mkdir(screenshots, { recursive: true });
+  await page.screenshot({ path: resolve(screenshots, name + '.png'), fullPage: true });
+  const previous = page.viewportSize();
+  try {
+    await page.setViewportSize({ width: 375, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name + ' mobile overflow');
+    await page.screenshot({ path: resolve(screenshots, name + '-mobile.png'), fullPage: true });
+  } finally {
+    await page.setViewportSize(previous);
+  }
+}
+
 async function signIn(page, role) {
   await page.getByLabel('Email', { exact: true }).fill(role + '@fulvoryn.example');
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -64,10 +78,7 @@ async function main() {
     const shipment = (await tracking.json()).shipments[0];
     assert.equal(shipment.city, 'Mumbai');
     await page.getByRole('heading', { name: 'Tracking' }).waitFor();
-    if (screenshots) {
-      await mkdir(screenshots, { recursive: true });
-      await page.screenshot({ path: resolve(screenshots, 'storefront.png'), fullPage: true });
-    }
+    await capture(page,'storefront');
     for (const width of [320, 375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow at ${width}`);
@@ -84,7 +95,10 @@ async function main() {
     await page.getByRole('button', { name: 'Dispatch transfer' }).click();
     const transfer = page.locator('article.task').filter({hasText:'JOURNAL-01 × 1 · In transit'}).first();
     await transfer.waitFor();
-    if (screenshots) await page.screenshot({ path: resolve(screenshots, 'warehouse.png'), fullPage: true });
+    const journal = page.getByRole('row').filter({ hasText: 'Field journal' }).filter({hasText:'JOURNAL-01'});
+    await journal.getByRole('button', {name:'View stock history'}).click();
+    await page.getByText(/TRANSFER OUT/).first().waitFor();
+    await capture(page,'warehouse');
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'delhi-warehouse');
     const inbound = page.locator('article.task').filter({hasText:'JOURNAL-01 × 1 · In transit'}).first();
@@ -100,12 +114,20 @@ async function main() {
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'operations');
     await page.getByRole('heading', { name: 'Orders by status' }).waitFor();
-    await page.getByText('DELIVERED', { exact: true }).waitFor();
+    await page.locator('.metrics').getByText('DELIVERED', { exact: true }).waitFor();
     await page.getByLabel('Order UUID').fill(order.id);
     await page.getByRole('button', { name: 'Inspect allocation' }).click();
     await page.getByRole('region', { name: 'Stored allocation candidates' }).waitFor();
     await page.getByText(/Selected hubs: Mumbai/).waitFor();
-    if (screenshots) await page.screenshot({ path: resolve(screenshots, 'operations.png'), fullPage: true });
+    await page.getByLabel('Search type').selectOption('shipments');
+    await page.getByLabel('Search ID or city').fill(shipment.id);
+    await page.getByRole('button', { name: 'View order details' }).click();
+    await page.getByRole('heading', { name: 'Operations order details' }).waitFor();
+    await page.getByRole('button', { name: 'Inspect decision for this order' }).click();
+    await page.getByLabel('Filter inventory').fill('JOURNAL-01');
+    await page.getByRole('region', { name: 'Operations inventory' }).getByRole('button', { name: 'View stock history' }).first().click();
+    await page.getByRole('heading', { name: 'Inventory movement history' }).waitFor();
+    await capture(page,'operations');
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'admin');
     await page.getByRole('heading', { name: 'Inventory control' }).waitFor();
@@ -119,7 +141,11 @@ async function main() {
     await page.getByLabel('Adjustment reason').fill('Verified physical count');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
     await page.getByText(/Verified physical count/).first().waitFor();
-    if (screenshots) await page.screenshot({ path: resolve(screenshots, 'administration.png'), fullPage: true });
+    await page.getByRole('combobox', {name:'Directory',exact:true}).selectOption('warehouses');
+    await page.getByRole('button', { name:'Edit Delhi', exact:true }).click();
+    await page.getByRole('button', { name:'Save directory change' }).click();
+    await page.getByText('Directory change saved.').waitFor();
+    await capture(page,'administration');
     const returnCard = page.locator('article.task').filter({ hasText: 'Browser return for ' + order.id });
     await returnCard.getByRole('button', { name: 'Receive and refund' }).click();
     await returnCard.getByText('FIELD-01 × 1 · REFUNDED').waitFor();

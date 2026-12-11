@@ -82,3 +82,5 @@ tr.selected{background:#f3e6d9}
 .score-chart meter{width:100%;accent-color:#193c2c}
 .policy-weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:12px}
 .policy-weights input{width:100%}
+.directory-list{max-height:360px;overflow:auto;margin:8px 0}
+.directory-list .task>div{min-width:0;overflow-wrap:anywhere}

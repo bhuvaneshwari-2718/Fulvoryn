@@ -23,5 +23,9 @@ All paths are served through the same Nginx origin. Protected requests send an A
 
 | GET/POST `/api/admin/allocation-policies` | Administrator. Read history or publish a version using the expected active version. |
 | GET `/api/operations/allocation/{order}` | Operations. Inspect the stored policy, promise and candidate decision JSON for an order. |
+| GET `/api/operations/orders`, `/api/operations/orders/{order}`, `/api/operations/shipments` | Operations. Search by ID or city and status, and view shipment, payment and timeline details. |
+| GET `/api/operations/inventory`, `/api/operations/inventory/{warehouse}/{sku}/history` | Operations. Inventory search, open low-stock alerts and stock movement history. |
+| GET `/api/warehouse/inventory/{warehouse}/{sku}/history` | Warehouse manager. View history for an assigned warehouse. |
+| GET/PUT `/api/admin/directory/accounts`, GET/POST/PUT `/api/admin/directory/products`, GET/PUT `/api/admin/directory/warehouses`, GET `/api/admin/directory/audit` | Administrator. Directory PUTs target a resource ID or SKU. Account changes revoke sessions. |
 
 The running service publishes its OpenAPI JSON at `GET /api/openapi`. The generated spec includes request and response models, public operations, bearer authentication and role requirements for protected routes.

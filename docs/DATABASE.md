@@ -26,3 +26,5 @@ Checkout locks the customer row before touching the cart. It locks the small net
 `V10__checkout_reservations.sql` persists per-SKU checkout allocations and payment reconciliation deadlines. Background processing locks the pending order before finalizing a payment and reads inventory lines in warehouse/SKU order. Transactional settlement updates stock, the ledger, order status and outbox together.
 
 `V11__allocation_policies.sql` adds immutable policy versions and a single active pointer. New orders link to the exact policy used at checkout and record their effective delivery limit and promised delivery timestamp. Older orders retain their decision snapshots.
+
+`V12__inventory_history.sql` adds the movement journal and alert state. It seeds current low-stock alerts without rewriting historical inventory. `V13__administrative_management.sql` adds account/product visibility flags and an administrative change audit.

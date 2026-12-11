@@ -38,11 +38,12 @@ class Orders {
     private final ObjectMapper json;
     private final PaymentProvider paymentProvider;
     private final AllocationPolicies policies;
+    private final InventoryLedger inventory;
     private final int settlementDelay;
     private final int reservationTtl;
     private final AllocationEngine allocation = new AllocationEngine();
 
-    Orders(JdbcClient db, ObjectMapper json, PaymentProvider paymentProvider, AllocationPolicies policies,
+    Orders(JdbcClient db, ObjectMapper json, PaymentProvider paymentProvider, AllocationPolicies policies, InventoryLedger inventory,
            @Value("${fulvoryn.payment.delay-seconds:5}") int settlementDelay,
            @Value("${fulvoryn.payment.reservation-ttl-seconds:30}") int reservationTtl) {
         if (settlementDelay < 1 || reservationTtl <= settlementDelay) {
@@ -54,6 +55,7 @@ class Orders {
         this.json = json;
         this.paymentProvider = paymentProvider;
         this.policies = policies;
+        this.inventory = inventory;
     }
 
     List<CartLine> cart(long user) {
@@ -71,7 +73,10 @@ class Orders {
             db.sql("delete from cart_line where customer_id = ? and sku = ?").params(user, sku).update();
             return;
         }
-        if (db.sql("select count(*) from product where sku = ?").param(sku).query(Integer.class).single() == 0) {
+        if (db.sql("""
+            select count(*) from product p join product root on root.sku=coalesce(p.family_sku,p.sku)
+            where p.sku=? and p.enabled=true and root.enabled=true
+            """).param(sku).query(Integer.class).single() == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found.");
         }
         db.sql("""
@@ -91,6 +96,7 @@ class Orders {
         }
         List<CartLine> cart = cart(customer);
         if (cart.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Add products before checking out.");
+        ensureEnabledCart(customer);
         Plan plan = plan(cart,city,true,maximumDays);
         var decision = plan.decision();
         BigDecimal merchandise = plan.merchandise();
@@ -112,11 +118,9 @@ class Orders {
         for (var shipment : decision.shipments()) {
             long hub = hubIds.get(shipment.warehouse());
             shipment.items().forEach((sku, quantity) -> {
-                int updated = db.sql("""
-                    update inventory set reserved = reserved + ?
-                    where warehouse_id = ? and sku = ? and on_hand - reserved >= ?
-                    """).params(quantity, hub, sku, quantity).update();
-                if (updated != 1) throw new IllegalStateException("Allocation exceeded locked inventory.");
+                if (!inventory.change(hub,sku,0,quantity,InventoryLedger.Movement.RESERVE,id,customer)) {
+                    throw new IllegalStateException("Allocation exceeded locked inventory.");
+                }
                 db.sql("insert into checkout_reservation values (?,?,?,?,?)")
                     .params(id,hub,sku,quantity,shipment.days()).update();
             });
@@ -192,12 +196,11 @@ class Orders {
         if (lines.isEmpty()) throw new IllegalStateException("Payment has no reserved inventory.");
         Map<Long,String> shipmentIds = new LinkedHashMap<>();
         for (var line : lines) {
-            int updated = db.sql("""
-                update inventory set reserved=reserved-?,on_hand=on_hand-?
-                where warehouse_id=? and sku=? and reserved>=? and on_hand>=?
-                """).params(line.quantity(),approved ? line.quantity() : 0,line.warehouse(),line.sku(),
-                            line.quantity(),line.quantity()).update();
-            if (updated != 1) throw new IllegalStateException("Stock no longer backs the reservation.");
+            var movement = approved ? InventoryLedger.Movement.CAPTURE : InventoryLedger.Movement.RELEASE;
+            if (!inventory.change(line.warehouse(),line.sku(),approved ? -line.quantity() : 0,-line.quantity(),
+                                  movement,id,customer)) {
+                throw new IllegalStateException("Stock no longer backs the reservation.");
+            }
             if (approved) {
                 String shipment = shipmentIds.computeIfAbsent(line.warehouse(), warehouse -> {
                     String shipmentId = UUID.randomUUID().toString();
@@ -219,10 +222,20 @@ class Orders {
     DeliveryQuote quote(long customer, String city, Integer maximumDays) {
         var cart = cart(customer);
         if (cart.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Add products before previewing delivery.");
+        ensureEnabledCart(customer);
         Plan plan = plan(cart,city,false,maximumDays);
         var decision = plan.decision();
         return new DeliveryQuote(city,plan.merchandise(),decision.shipping(),decision.days(),
                                  decision.shipments().size(),decision.unfulfilled(),plan.policy().version(),plan.deliveryLimit());
+    }
+
+    private void ensureEnabledCart(long customer) {
+        int disabled = db.sql("""
+            select count(*) from cart_line c join product p on p.sku=c.sku
+             join product root on root.sku=coalesce(p.family_sku,p.sku)
+             where c.customer_id=? and (not p.enabled or not root.enabled)
+            """).param(customer).query(Integer.class).single();
+        if (disabled != 0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Remove unavailable products from your cart.");
     }
 
     private Plan plan(List<CartLine> cart, String city, boolean lockInventory, Integer maximumDays) {
@@ -285,8 +298,10 @@ class Orders {
         }
         recordPayment(orderId,"REFUND",refund,capture);
         for (StockReturn item : stock) {
-            db.sql("update inventory set on_hand=on_hand+? where warehouse_id=? and sku=?")
-                .params(item.quantity(),item.warehouse(),item.sku()).update();
+            if (!inventory.change(item.warehouse(),item.sku(),item.quantity(),0,
+                                  InventoryLedger.Movement.CANCEL,orderId,customer)) {
+                throw new IllegalStateException("Unable to restore cancelled stock.");
+            }
         }
         db.sql("update shipment set status='CANCELLED' where order_id=?").param(orderId).update();
         db.sql("update customer_order set status='CANCELLED' where id=?").param(orderId).update();

@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 interface ProductRepository extends JpaRepository<Product, String> {
     @Query("""
         select p from Product p
-        where p.familySku is null and (:category = '' or p.category = :category)
+        where p.enabled=true and p.familySku is null and (:category = '' or p.category = :category)
           and (locate(lower(:search), lower(p.name)) > 0
             or locate(lower(:search), lower(p.description)) > 0 or :search = '')
         """)

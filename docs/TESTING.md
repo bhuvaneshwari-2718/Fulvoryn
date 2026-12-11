@@ -20,3 +20,5 @@ Set `FULVORYN_URL` if the local Docker port differs from 8080. The deferred test
 A complete Java dependency audit and independent Windows Docker Desktop run remain pending. The cloud build can package host-built artifacts using `FULVORYN_BUILD_TARGET=prebuilt`. Leave persisted data intact when rebuilding.
 
 Run `node --test frontend/scripts/policies-api.cjs` to verify production policy publication, stale-update rejection, historical order inspection, and delivery promises. This test changes the active policy temporarily and should run in the isolated test project.
+
+The enterprise checks use `workspaces-api.cjs` for order and shipment search, movement history, alert transitions and cross-warehouse scope, and `directory-api.cjs` for account revocation, catalog visibility and warehouse settings. Run the scripts sequentially when they share demo accounts.

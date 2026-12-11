@@ -29,8 +29,13 @@ class LoginSessions {
     }
 
     @Transactional
-    Grant open(long account, String email, String role) {
-        var session = new Session(UUID.randomUUID().toString(), account, email, role, Instant.now().plus(7, ChronoUnit.DAYS));
+    Grant open(long account) {
+        var session = db.sql("select email,role from account where id=? and enabled=true for update")
+            .param(account).query((rs,row) -> new Session(UUID.randomUUID().toString(),account,rs.getString(1),
+                rs.getString(2),Instant.now().plus(7,ChronoUnit.DAYS))).optional()
+            .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED,"Account is unavailable."));
+
         db.sql("insert into login_session (id,account_id,expires_at) values (?,?,?)")
             .params(session.id(),account,Timestamp.from(session.expiresAt())).update();
         return grant(session);
@@ -44,8 +49,8 @@ class LoginSessions {
         if (sessionId.isEmpty()) return Optional.empty();
         var session = db.sql("""
             select s.id,a.id,a.email,a.role,s.expires_at from login_session s
-            join account a on a.id=s.account_id where s.id=? and s.revoked_at is null
-            and s.expires_at>current_timestamp(6) for update
+            join account a on a.id=s.account_id and a.enabled=true where s.id=? and s.revoked_at is null
+            and s.expires_at>current_timestamp(6) for update of s
             """).param(sessionId.get()).query((rs,row) ->
                 new Session(rs.getString(1),rs.getLong(2),rs.getString(3),rs.getString(4),rs.getTimestamp(5).toInstant()))
             .optional();
@@ -66,8 +71,8 @@ class LoginSessions {
 
     boolean active(String sessionId, String subject) {
         return db.sql("""
-            select count(*) from login_session where id=? and account_id=? and revoked_at is null
-            and expires_at>current_timestamp(6)
+            select count(*) from login_session s join account a on a.id=s.account_id and a.enabled=true
+            where s.id=? and s.account_id=? and s.revoked_at is null and s.expires_at>current_timestamp(6)
             """).params(sessionId,Long.parseLong(subject)).query(Integer.class).single() == 1;
     }
 

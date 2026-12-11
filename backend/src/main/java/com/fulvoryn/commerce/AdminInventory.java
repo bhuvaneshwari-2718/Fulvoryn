@@ -23,9 +23,11 @@ class AdminInventory {
                String actor, Instant time) {}
 
     private final JdbcClient db;
+    private final InventoryLedger inventory;
 
-    AdminInventory(JdbcClient db) {
+    AdminInventory(JdbcClient db, InventoryLedger inventory) {
         this.db = db;
+        this.inventory = inventory;
     }
 
     @GetMapping
@@ -63,12 +65,15 @@ class AdminInventory {
         if (stock[0] == adjustment.quantity()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a different stock count.");
         }
-        db.sql("update inventory set on_hand = ? where warehouse_id = ? and sku = ?")
-            .params(adjustment.quantity(), warehouse, sku).update();
+        long actor = Long.parseLong(principal.getSubject());
+        if (!inventory.change(warehouse,sku,adjustment.quantity()-stock[0],0,
+                              InventoryLedger.Movement.ADJUST,null,actor)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Stock adjustment was rejected.");
+        }
         db.sql("""
             insert into inventory_adjustment (warehouse_id, sku, actor_id, previous_quantity, new_quantity, reason)
             values (?, ?, ?, ?, ?, ?)
-            """).params(warehouse, sku, Long.parseLong(principal.getSubject()), stock[0], adjustment.quantity(),
+            """).params(warehouse, sku, actor, stock[0], adjustment.quantity(),
                         adjustment.reason().strip()).update();
     }
 }

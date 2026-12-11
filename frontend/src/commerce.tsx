@@ -2,9 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { Administration } from './admin';
+import { AdministrationDirectory } from './directory';
 import { AdminReturns, CustomerReturns } from './returns';
 import { WarehouseInventory } from './transfers';
 import { AllocationInspection, PolicyAdministration } from './policies';
+import { OperationsInventory, OperationsOrders } from './operations';
 import { CatalogPhoto } from './catalog-photo';
 import { CustomerSettings, ProductDetails, ProductLink, type Address, type Product } from './customer';
 
@@ -73,6 +75,7 @@ function Catalog({ add, navigate, wish, wishes = [] }: {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(0);
+  const categories = useQuery({ queryKey: ['catalog-categories'], queryFn: () => request<string[]>('catalog/categories') });
   const results = useQuery({
     queryKey: ['catalog', search, category, page],
     queryFn: () => request<Page>('catalog?' + new URLSearchParams({ search, category, page: String(page) })),
@@ -82,7 +85,7 @@ function Catalog({ add, navigate, wish, wishes = [] }: {
     <div className="filter-row">
       <label>Search products<input type="search" value={search} maxLength={100} onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>
       <label>Category<select value={category} onChange={event => { setCategory(event.target.value); setPage(0); }}>
-        <option value="">All categories</option><option>Carry</option><option>Drinkware</option><option>Stationery</option>
+        <option value="">All categories</option>{categories.data?.map(value => <option key={value}>{value}</option>)}
       </select></label>
     </div>
     <Feedback error={results.error} pending={results.isPending}>
@@ -294,15 +297,20 @@ function Warehouse({ token }: { token: string }) {
 }
 
 function Operations({ token }: { token: string }) {
+  const [order, setOrder] = useState('');
   const metrics = useQuery({ queryKey: ['operations', token], queryFn: () => request<Metric[]>('operations/metrics', token) });
-  return <section className="results ops-panel"><h2>Orders by status</h2>
+  return <><section className="results ops-panel"><h2>Orders by status</h2>
     <Feedback error={metrics.error} pending={metrics.isPending}>
       {!metrics.data?.length && <p>No orders have been placed.</p>}
       <div className="metrics">{metrics.data?.map(metric => <div key={metric.status}>
         <span>{metric.status.replaceAll('_', ' ')}</span><strong>{metric.orders}</strong>
       </div>)}</div>
     </Feedback>
-  </section>;
+  </section>
+    <OperationsOrders token={token} request={request} inspect={setOrder} />
+    <AllocationInspection token={token} request={request} order={order} setOrder={setOrder} />
+    <OperationsInventory token={token} request={request} />
+  </>;
 }
 
 function routeProduct() {
@@ -358,8 +366,8 @@ export function Commerce() {
           {logout.error && <p className="error" role="alert">{logout.error.message}</p>}</div>
         {session.role === 'CUSTOMER' && <CustomerShop session={session} product={product} navigate={navigate} />}
         {session.role === 'WAREHOUSE_MANAGER' && <><Warehouse token={session.token} /><WarehouseInventory token={session.token} request={request} /></>}
-        {session.role === 'OPERATIONS_MANAGER' && <><Operations token={session.token} /><AllocationInspection token={session.token} request={request} /></>}
-        {session.role === 'ADMIN' && <><Administration token={session.token} request={request} /><AdminReturns token={session.token} request={request} /><PolicyAdministration token={session.token} request={request} /></>}
+        {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}
+        {session.role === 'ADMIN' && <><Administration token={session.token} request={request} /><AdminReturns token={session.token} request={request} /><PolicyAdministration token={session.token} request={request} /><AdministrationDirectory token={session.token} request={request} /></>}
       </>}
     </main>
   </>;

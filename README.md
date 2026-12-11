@@ -62,3 +62,5 @@ See [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md), [API](do
 The restricted cloud Docker builder could not resolve Maven Central while building inside a container. The cloud verification built artifacts on the host, then ran the same five services with `FULVORYN_BUILD_TARGET=prebuilt`. Windows Docker Desktop was not available in this environment.
 
 Deferred checkout keeps stock reserved while the sandbox payment is pending. Choose a delayed approval, delayed decline, or expiry in checkout and watch Order History for the outcome. The pending order owns its basket, so new cart changes are unaffected when the worker settles. See [Testing](docs/TESTING.md).
+
+Operations can search orders and shipments, inspect stored allocation decisions, and drill down into stock history and open low-stock alerts. Administrators can manage non-administrator accounts, products, warehouse operating settings and production allocation policy versions.

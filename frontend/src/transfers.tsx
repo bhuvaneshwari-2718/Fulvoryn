@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { StockHistory } from './operations';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 type Api = <T>(path: string, token?: string, method?: string, body?: unknown) => Promise<T>;
@@ -11,6 +12,7 @@ type Workspace = { stock: Stock[]; destinations: Hub[]; transfers: Transfer[] };
 export function WarehouseInventory({ token, request }: { token: string; request: Api }) {
   const client = useQueryClient();
   const [lowOnly, setLowOnly] = useState(false);
+  const [history, setHistory] = useState<Stock>();
   const [stockKey, setStockKey] = useState('');
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const key = ['warehouse-inventory', token];
@@ -40,13 +42,16 @@ export function WarehouseInventory({ token, request }: { token: string; request:
       <input type="checkbox" checked={lowOnly} onChange={event => setLowOnly(event.target.checked)} />
     </label>
     <div className="table-wrap" role="region" aria-label="Warehouse stock counts" tabIndex={0}>
-      <table><thead><tr><th>Warehouse</th><th>Product</th><th>SKU</th><th>Available</th></tr></thead><tbody>
+      <table><thead><tr><th>Warehouse</th><th>Product</th><th>SKU</th><th>Available</th><th>History</th></tr></thead><tbody>
         {stock.filter(row => !lowOnly || row.available <= 3).map(row => <tr key={row.warehouseId + ':' + row.sku}>
           <td>{row.city}</td><th scope="row">{row.product}</th><td>{row.sku}</td>
           <td>{row.available}{row.available <= 3 && ' · Low'}</td>
+          <td><button className="icon" onClick={() => setHistory(row)}>View stock history</button></td>
         </tr>)}
       </tbody></table>
     </div>
+    {history && <StockHistory route={`warehouse/inventory/${history.warehouseId}/${history.sku}/history`}
+      token={token} request={request} />}
     <form className="account-form" onSubmit={event => {
       event.preventDefault();
       if (selected) {

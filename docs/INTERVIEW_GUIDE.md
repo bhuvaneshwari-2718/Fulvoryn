@@ -13,3 +13,5 @@
 - What happens if payment never returns? A deferred reservation persists its expiry with the order. The worker takes the pending order lock and atomically posts one timeout, releases reserved stock, and publishes the resulting event through the outbox.
 
 - Why version allocation policies? Editing the active policy creates a new immutable version. Operations can still explain an older order using the weights, strategy, candidate scores and explanation saved at checkout.
+
+- Why put alert state and history in the stock transaction? A failed checkout or stock adjustment must roll back its journal and alerts along with inventory. A single stock writer records the change against the locked counts.
