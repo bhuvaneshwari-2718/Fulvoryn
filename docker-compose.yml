@@ -61,6 +61,7 @@ services:
       FULVORYN_JWT_KEYS: ${FULVORYN_JWT_KEYS:-}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_KAFKA_PRODUCER_COMPRESSION_TYPE: ${FULVORYN_KAFKA_COMPRESSION:-none}
     depends_on:
       mysql:
         condition: service_healthy
