@@ -20,13 +20,15 @@
 
 - [x] Publish runtime OpenAPI schemas and authorization metadata.
 
+- [x] Add post-delivery return requests, administrator receipt or rejection, and idempotent partial merchandise refunds.
+
 ## Remaining acceptance work
 
 | Area | Outstanding work |
 | --- | --- |
 | Security | Remaining admin endpoints, expanded authorization coverage, live rolling-rotation verification across replicas, and trusted per-client proxy rate limits for hosted use. |
-| Catalog and customer experiences | Add post-delivery return requests and partial refund pages. |
-| Payments and inventory | Add asynchronous payment and reservation expiry, reconciliation, partial refunds and return workflows, inventory movement history, transfers and low-stock alerts. |
+| Catalog and customer experiences | Add return shipping logistics, warehouse inspection and disposition. |
+| Payments and inventory | Add asynchronous payment and reservation expiry, reconciliation, inventory movement history, transfers and low-stock alerts. |
 | Operations, Warehouse and Admin | Extend operations beyond order counts and warehouse beyond shipment tasks. Add detailed order and shipment search, candidate and policy inspection, changeable/versioned policies, dashboard drill-downs, inventory and transfer workspaces, and the remaining Administration Console modules. |
 | Kafka and auditing | Add operational alert consumers, richer event tracing, dead-letter replay tooling and transient broker failure verification. |
 | Lab and release | Add order-level service promises and configurable production policies, comprehensive error response examples, full JUnit integration and frontend component suites, role-wide accessibility review and browser coverage, Java dependency audit, Windows Docker Desktop verification, and a PR after acceptance. |

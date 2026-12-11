@@ -84,6 +84,9 @@ async function main() {
     await signIn(page, 'shopper');
     await page.getByRole('button', { name: /Mumbai · DELIVERED/ }).first().click();
     await page.getByText('Status DELIVERED', { exact: true }).waitFor();
+    await page.getByLabel('Return reason').fill('Browser return for ' + order.id);
+    await page.getByRole('button', { name: 'Request return', exact: true }).click();
+    await page.getByText('FIELD-01 × 1 · REQUESTED').waitFor();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'operations');
     await page.getByRole('heading', { name: 'Orders by status' }).waitFor();
@@ -99,6 +102,9 @@ async function main() {
     await page.getByRole('button', { name: 'Save adjustment' }).click();
     await page.getByText(/Verified physical count/).first().waitFor();
     if (screenshots) await page.screenshot({ path: resolve(screenshots, 'administration.png'), fullPage: true });
+    const returnCard = page.locator('article.task').filter({ hasText: 'Browser return for ' + order.id });
+    await returnCard.getByRole('button', { name: 'Receive and refund' }).click();
+    await returnCard.getByText('FIELD-01 × 1 · REFUNDED').waitFor();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'shopper');
     await page.getByLabel('Search products').fill('Field journal');

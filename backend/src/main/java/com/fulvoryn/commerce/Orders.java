@@ -211,7 +211,7 @@ class Orders {
         return detail(customer,orderId);
     }
 
-    private void recordPayment(String order, String kind, PaymentProvider.Result result, BigDecimal amount) {
+    void recordPayment(String order, String kind, PaymentProvider.Result result, BigDecimal amount) {
         db.sql("insert into payment_transaction (order_id,reference,kind,outcome,amount) values (?,?,?,?,?)")
             .params(order,result.reference(),kind,result.outcome().name(),amount).update();
     }
@@ -288,7 +288,7 @@ class Orders {
         return state.equals("DELIVERED") || state.equals("DISPATCHED");
     }
 
-    private void recordEvent(String order, long actor, String type) {
+    void recordEvent(String order, long actor, String type) {
         db.sql("insert into order_event (order_id, actor_id, event_type) values (?, ?, ?)")
             .params(order, actor, type).update();
         db.sql("insert into event_outbox (id, order_id, event_type) values (?, ?, ?)")

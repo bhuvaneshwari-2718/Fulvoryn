@@ -18,3 +18,5 @@ Checkout locks the customer row before touching the cart. It locks the small net
 `V6__login_sessions.sql` adds session expiry and revocation plus refresh credential digests. Used digests stay with their session until expiry so replay can be detected.
 
 `V7__payment_ledger.sql` records charge and refund outcomes and backfills charge outcomes from the previous synchronous checkout states. Cancellation restores quantities from the original shipment lines.
+
+`V8__customer_returns.sql` records item-level requests against the original order line. Order-level locking serializes eligibility and refunds. Approved refunds record the original merchandise unit price without shipping charges. Returns do not add stock before a future warehouse disposition step.

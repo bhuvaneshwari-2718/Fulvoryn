@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { Administration } from './admin';
+import { AdminReturns, CustomerReturns } from './returns';
 import { CatalogPhoto } from './catalog-photo';
 import { CustomerSettings, ProductDetails, ProductLink, type Address, type Product } from './customer';
 
@@ -247,6 +248,7 @@ function CustomerShop({ session, product, navigate }: { session: Session; produc
           </div>}
           {cancel.error && <p className="error" role="alert">{cancel.error.message}</p>}
           <h3>Timeline</h3><ol>{detail.data.timeline.map((event, index) => <li key={index}>{event}</li>)}</ol>
+          {detail.data.order.status === "DELIVERED" && <CustomerReturns order={detail.data.order.id} token={token} request={request} />}
         </article>}
       </Feedback>}
     </section>
@@ -342,7 +344,7 @@ export function Commerce() {
         {session.role === 'CUSTOMER' && <CustomerShop session={session} product={product} navigate={navigate} />}
         {session.role === 'WAREHOUSE_MANAGER' && <Warehouse token={session.token} />}
         {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}
-        {session.role === 'ADMIN' && <Administration token={session.token} request={request} />}
+        {session.role === 'ADMIN' && <><Administration token={session.token} request={request} /><AdminReturns token={session.token} request={request} /></>}
       </>}
     </main>
   </>;
