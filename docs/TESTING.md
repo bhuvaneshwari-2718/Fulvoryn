@@ -18,7 +18,7 @@ node --test frontend/scripts/reconciliation-api.cjs
 
 Set `FULVORYN_URL` if the local Docker port differs from 8080. The deferred tests cover concurrent submission of one request ID, single capture and refund, an observable reservation hold, timeout recovery, and declined payment compensation. The test suite uses the real MySQL database and the sandbox provider. Browser scripts use Playwright and accept `FULVORYN_CHROMIUM` for a supplied Chromium executable.
 
-A complete Java dependency audit and independent Windows Docker Desktop run remain pending. The cloud build can package host-built artifacts using `FULVORYN_BUILD_TARGET=prebuilt`. Leave persisted data intact when rebuilding.
+The project owner verified Windows Docker Desktop startup. A complete Java dependency audit remains pending. The cloud build can package host-built artifacts using `FULVORYN_BUILD_TARGET=prebuilt`. Leave persisted data intact when rebuilding.
 
 Run `node --test frontend/scripts/policies-api.cjs` to verify production policy publication, stale-update rejection, historical order inspection, and delivery promises. This test changes the active policy temporarily and should run in the isolated test project.
 
@@ -46,4 +46,4 @@ The API suite runs sequentially because tests share demo accounts, stock and all
 
 The final Linux run passed 10 Java tests, 25 live API cases, and 4 React component tests. Frontend lint, type checking, and production packaging passed. The npm audit reported zero known vulnerabilities after the Vitest update. The Playwright walkthrough and Lab scenarios passed. The accessibility script reported no axe violations for the selected WCAG A/AA rules on the five tested screens at 375px and 1440px, and keyboard activation of the skip link reached the main content. This covers the tested screens and rules.
 
-All five services passed Linux Compose health checks using host-built artifacts. A separate bundled source-build attempt exhausted the cloud builder's disk. Windows Docker Desktop remains unverified. OSV and NVD returned proxy denials, so the full Java audit remains outstanding.
+All five services passed Linux Compose health checks using host-built artifacts. A separate bundled source-build attempt exhausted the cloud builder's disk. The project owner verified Windows Docker Desktop startup. OSV and NVD returned proxy denials, so the full Java audit remains outstanding.

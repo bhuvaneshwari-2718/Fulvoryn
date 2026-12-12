@@ -21,8 +21,15 @@ jobs:
       - run: mvn -B -f backend/pom.xml verify
       - run: npm ci && npm run lint && npm run test && npm run build && npm audit
         working-directory: frontend
-      - run: npx playwright install --with-deps chromium
-        working-directory: frontend
+      - name: Select the runner browser
+        run: |
+          browser=$(command -v google-chrome || command -v chromium || true)
+          if [ -z "$browser" ]; then
+            echo "::error::The hosted runner has no Chrome or Chromium executable."
+            exit 1
+          fi
+          "$browser" --version
+          printf 'FULVORYN_CHROMIUM=%s\n' "$browser" >> "$GITHUB_ENV"
       - run: docker compose up --build -d --wait --wait-timeout 180
       - run: node --test frontend/scripts/commerce-api.cjs
       - run: node --test frontend/scripts/security-api.cjs

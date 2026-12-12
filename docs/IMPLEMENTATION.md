@@ -43,7 +43,7 @@
 
 ## Outstanding release checks
 
-- Windows Docker Desktop startup has not been run in this Linux environment. The bundled cloud build hit disk exhaustion, while Linux Compose with host-built artifacts passed its health checks.
+- The project owner verified Windows Docker Desktop startup. The bundled cloud build hit disk exhaustion, while Linux Compose with host-built artifacts passed its health checks.
 - Full Java dependency vulnerability scanning remains pending because the cloud proxy blocks the OSV and NVD feeds.
 - The shared environment contains the written design requirements. Pixel comparison against a separate approved mockup image was not available.
 - Hosted per-client proxy trust and live JWT key rotation across replicas require a hosted deployment.
