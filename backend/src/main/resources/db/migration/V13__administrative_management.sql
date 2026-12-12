@@ -1,0 +1,12 @@
+ALTER TABLE account ADD COLUMN enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE product ADD COLUMN enabled BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE TABLE administrative_change (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    actor_id BIGINT NOT NULL,
+    resource_type VARCHAR(20) NOT NULL,
+    resource_id VARCHAR(40) NOT NULL,
+    summary VARCHAR(255) NOT NULL,
+    recorded_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    FOREIGN KEY (actor_id) REFERENCES account(id)
+);
