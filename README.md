@@ -8,9 +8,9 @@ An enterprise-inspired Java Full Stack application featuring intelligent multi-w
 
 ## Watch the demo
 
-[![Watch the 60-second Fulvoryn walkthrough](docs/demo/fulvoryn-demo-thumbnail.jpg)](docs/demo/Fulvoryn-Demo.mp4)
+[![Watch the 60-second Fulvoryn walkthrough](docs/demo/fulvoryn-demo-thumbnail.jpg)](https://bhuvaneshwari-2718.github.io/Fulvoryn/)
 
-[**Watch Demo**](docs/demo/Fulvoryn-Demo.mp4) · 60 seconds · 1080p MP4
+[**Watch Demo**](https://bhuvaneshwari-2718.github.io/Fulvoryn/) · 60 seconds · 1080p · [Download MP4](docs/demo/Fulvoryn-Demo.mp4)
 
 Follow a sandbox order split across two warehouses, then see shipment fulfilment, live operations metrics, inventory administration, and the Fulfilment Lab.
 
