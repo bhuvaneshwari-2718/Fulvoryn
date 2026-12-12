@@ -37,8 +37,10 @@ summary{font-weight:650}
 .primary{background:#193c2c;color:white;flex:1}
 .icon{background:transparent;color:#193c2c}
 .empty{border:1px dashed #bcbfb3;border-radius:10px;min-height:280px;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:#4f6256;padding:16px}
-.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
 .metrics>div,.routes article{background:#edf0e7;padding:12px;border-radius:6px}
+.metrics>div{overflow-wrap:anywhere}
+@media(max-width:480px){.ops-panel .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .metrics span{display:block;font-size:.82rem}
 .metrics strong{font-size:clamp(1rem,2.2vw,1.6rem);color:#193c2c}
 .routes{display:grid;gap:8px}

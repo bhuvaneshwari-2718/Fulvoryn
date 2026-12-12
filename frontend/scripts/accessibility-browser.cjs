@@ -14,7 +14,10 @@ async function inspect(page, name) {
       const offenders = Array.from(document.querySelectorAll('body *'))
         .filter(element => element.getBoundingClientRect().right > innerWidth && !element.closest('.table-wrap'))
         .slice(0, 8)
-        .map(element => element.tagName.toLowerCase() + (element.className ? '.' + element.className : ''));
+        .map(element => ({
+          tag: element.tagName.toLowerCase(),
+          group: element.closest('[class]')?.getAttribute('class'),
+        }));
       return { scrollWidth, viewport: innerWidth, offenders };
     });
     assert.ok(dimensions.scrollWidth <= dimensions.viewport, name + ' overflow at ' + width + ' ' + JSON.stringify(dimensions));
@@ -57,6 +60,9 @@ async function main() {
       if (role === 'warehouse') {
         await page.getByRole('region', { name: 'Warehouse stock counts' })
           .getByRole('rowheader', { name: 'Field journal', exact: true }).first().waitFor();
+      }
+      if (role === 'operations' || role === 'admin') {
+        await page.getByText('Sandbox captured', { exact: true }).waitFor();
       }
       await inspect(page,name);
       await context.close();
