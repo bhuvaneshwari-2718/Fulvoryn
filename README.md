@@ -6,6 +6,14 @@
 
 An enterprise-inspired Java Full Stack application featuring intelligent multi-warehouse fulfilment, explainable allocation algorithms, inventory optimization and event-driven order management.
 
+## Watch the demo
+
+[![Watch the 60-second Fulvoryn walkthrough](docs/demo/fulvoryn-demo-thumbnail.jpg)](docs/demo/Fulvoryn-Demo.mp4)
+
+[**Watch Demo**](docs/demo/Fulvoryn-Demo.mp4) · 60 seconds · 1080p MP4
+
+Follow a sandbox order split across two warehouses, then see shipment fulfilment, live operations metrics, inventory administration, and the Fulfilment Lab.
+
 ## Technology Stack
 
 Java 21 | Spring Boot | Spring Security | React | TypeScript | MySQL | Redis | Apache Kafka | Docker
