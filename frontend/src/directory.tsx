@@ -103,5 +103,36 @@ export function AdministrationDirectory({ token, request }: { token: string; req
       <div className="actions"><button className="primary" disabled={update.isPending}>Save directory change</button>
         <button className="icon" type="button" disabled={update.isPending} onClick={() => setEditing(undefined)}>Cancel edit</button></div>
     </form>}
+    {editing && editing !== 'new' && 'role' in editing && editing.role === 'WAREHOUSE_MANAGER' &&
+      <WarehouseAssignments account={editing} token={token} request={request} />}
+
+  </section>;
+}
+
+function WarehouseAssignments({ account, token, request }: { account: Account; token: string; request: Api }) {
+  const client = useQueryClient();
+  const route = `admin/directory/accounts/${account.id}/warehouses`;
+  const key = ['warehouse-assignments', token, account.id];
+  const assignments = useQuery({ queryKey: key, queryFn: () => request<number[]>(route, token) });
+  const hubs = useQuery({ queryKey: ['assignment-hubs', token], queryFn: () => request<Warehouse[]>('admin/directory/warehouses', token) });
+  const save = useMutation({
+    mutationFn: (warehouseIds: number[]) => request<number[]>(route, token, 'PUT', { warehouseIds }),
+    onSuccess: values => client.setQueryData(key, values),
+  });
+  return <section>
+    <h3>Warehouse access for {account.email}</h3>
+    {(assignments.error || hubs.error || save.error) && <p role="alert" className="error">{(assignments.error || hubs.error || save.error)?.message}</p>}
+    {assignments.data && hubs.data && <form className="account-form" key={assignments.data.join(',')} onSubmit={event => {
+      event.preventDefault();
+      save.mutate(new FormData(event.currentTarget).getAll('warehouse').map(Number));
+    }}>
+      <fieldset><legend>Assigned warehouses</legend>
+        {hubs.data.map(hub => <label className="field-row" key={hub.id}>{hub.city}
+          <input name="warehouse" type="checkbox" value={hub.id} defaultChecked={assignments.data?.includes(hub.id)} />
+        </label>)}
+      </fieldset>
+      <button className="icon" disabled={save.isPending}>Save warehouse access</button>
+      {save.isSuccess && <p role="status">Warehouse access saved.</p>}
+    </form>}
   </section>;
 }

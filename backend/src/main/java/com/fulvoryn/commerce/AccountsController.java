@@ -71,7 +71,7 @@ class AccountsController {
 
     @PostMapping("/login")
     Session login(@Valid @RequestBody Credentials body, jakarta.servlet.http.HttpServletRequest request) {
-        limiter.check(request.getRemoteAddr(), "login");
+        limiter.checkLogin(request.getRemoteAddr(),body.email().toLowerCase(Locale.ROOT));
         validateBytes(body.password());
         Account account = find(body.email().toLowerCase(Locale.ROOT));
         String hash = account == null ? unknownPasswordHash : account.passwordHash();
@@ -135,17 +135,24 @@ class DemoAccounts {
             }
             String hash = encoder.encode(password);
             seed(db, "shopper@fulvoryn.example", "CUSTOMER", hash);
-            seed(db, "warehouse@fulvoryn.example", "WAREHOUSE_MANAGER", hash);
-            seed(db, "delhi-warehouse@fulvoryn.example", "WAREHOUSE_MANAGER", hash);
+            seedWarehouse(db,"warehouse@fulvoryn.example",hash,4);
+            seedWarehouse(db,"delhi-warehouse@fulvoryn.example",hash,5);
             seed(db, "operations@fulvoryn.example", "OPERATIONS_MANAGER", hash);
             seed(db, "admin@fulvoryn.example", "ADMIN", hash);
-            db.sql("""
-                insert into warehouse_assignment (account_id, warehouse_id)
-                select id, if(email='warehouse@fulvoryn.example',4,5) from account
-                where email in ('warehouse@fulvoryn.example','delhi-warehouse@fulvoryn.example') and role = 'WAREHOUSE_MANAGER'
-                on duplicate key update account_id = warehouse_assignment.account_id
-                """).update();
         };
+    }
+
+    private void seedWarehouse(JdbcClient db, String email, String hash, long warehouse) {
+        try {
+            db.sql("insert into account (email,password_hash,role) values (?,?,'WAREHOUSE_MANAGER')")
+                .params(email,hash).update();
+        } catch (DuplicateKeyException existingAccount) {
+            return;
+        }
+        db.sql("""
+            insert into warehouse_assignment (account_id,warehouse_id)
+            select id,? from account where email=?
+            """).params(warehouse,email).update();
     }
 
     private void seed(JdbcClient db, String email, String role, String hash) {

@@ -41,6 +41,14 @@ test('delivered units can be returned once and refunded independently of shippin
   }
   const requested = await api(returns, { token: customer, method: 'POST', status: 201, body });
   assert.equal(requested.status, 'REQUESTED');
+  assert.equal(requested.warehouse, 'Mumbai');
+  const dispatch = returns + '/' + requested.id + '/dispatch';
+  await api(dispatch, { token: manager, method: 'PUT', status: 403, body: { trackingReference: 'TEST-PARCEL' } });
+  const dispatched = await api(dispatch, { token: customer, method: 'PUT', body: { trackingReference: 'TEST-PARCEL' } });
+  assert.equal(dispatched.trackingReference, 'TEST-PARCEL');
+  const inspect = 'warehouse/returns/' + requested.id + '/inspect';
+  const inspection = { disposition: 'RESTOCK', note: 'Seal and condition verified' };
+  await api(inspect, { token: manager, method: 'PUT', status: 409, body: inspection });
   await api(returns, { token: customer, method: 'POST', status: 409, body: { ...body, quantity: 2 } });
   const resolve = 'admin/returns/' + requested.id;
   await api(resolve, { token: customer, method: 'PUT', status: 403, body: { resolution: 'RECEIVE' } });
@@ -51,6 +59,15 @@ test('delivered units can be returned once and refunded independently of shippin
   const detail = await api(orderPath, { token: customer });
   const refunds = detail.payments.filter(item => item.kind === 'REFUND');
   assert.equal(refunds.length, 1);
+  const destination = await login('delhi-warehouse');
+  await api(inspect, { token: destination.token, method: 'PUT', status: 404, body: inspection });
+  const stock = async () => (await api('warehouse/inventory', { token: manager })).stock.find(item => item.sku === sku).available;
+  const before = await stock();
+  const inspections = await Promise.all([1, 2].map(() =>
+    api(inspect, { token: manager, method: 'PUT', body: inspection })));
+  assert.ok(inspections.every(item => item.disposition === 'RESTOCK'));
+  assert.equal(await stock(), before + 1);
+  await api(inspect, { token: manager, method: 'PUT', status: 409, body: { ...inspection, disposition: 'WRITE_OFF' } });
   assert.equal(refunds[0].amount, order.merchandise / 2);
   assert.equal((await api(returns, { token: customer })).lines[0].returnable, 1);
 });

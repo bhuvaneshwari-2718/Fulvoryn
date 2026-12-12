@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { Administration } from './admin';
 import { AdministrationDirectory } from './directory';
-import { AdminReturns, CustomerReturns } from './returns';
+import { AdminReturns, CustomerReturns, WarehouseReturns } from './returns';
 import { WarehouseInventory } from './transfers';
 import { AllocationInspection, PolicyAdministration } from './policies';
 import { OperationsInventory, OperationsOrders } from './operations';
+import { CommerceMetrics, DeadLetters, StockAlertEvents } from './event-operations';
 import { CatalogPhoto } from './catalog-photo';
 import { CustomerSettings, ProductDetails, ProductLink, type Address, type Product } from './customer';
 
@@ -310,6 +311,8 @@ function Operations({ token }: { token: string }) {
     <OperationsOrders token={token} request={request} inspect={setOrder} />
     <AllocationInspection token={token} request={request} order={order} setOrder={setOrder} />
     <OperationsInventory token={token} request={request} />
+    <CommerceMetrics role="operations" token={token} request={request} />
+    <StockAlertEvents token={token} request={request} />
   </>;
 }
 
@@ -360,14 +363,14 @@ export function Commerce() {
     <section className="hero"><div className="hero-copy">
       <h1>{title}</h1><p>Every Order. The Optimal Route.</p>
     </div><ShoppingBag className="hero-network" size={72} strokeWidth={0.9} /></section>
-    <main className="commerce-workspace">
+    <main id="main-content" tabIndex={-1} className="commerce-workspace">
       {!session ? <>{product ? <ProductDetails sku={product} request={request} back={() => navigate('')} /> : <Catalog navigate={navigate} />}<SignIn onSession={setSession} /></> : <>
         <div className="session"><span>{session.email}</span><button className="icon" disabled={logout.isPending} onClick={() => logout.mutate(session)}>Sign out</button>
           {logout.error && <p className="error" role="alert">{logout.error.message}</p>}</div>
         {session.role === 'CUSTOMER' && <CustomerShop session={session} product={product} navigate={navigate} />}
-        {session.role === 'WAREHOUSE_MANAGER' && <><Warehouse token={session.token} /><WarehouseInventory token={session.token} request={request} /></>}
+        {session.role === 'WAREHOUSE_MANAGER' && <><Warehouse token={session.token} /><WarehouseInventory token={session.token} request={request} /><WarehouseReturns token={session.token} request={request} /></>}
         {session.role === 'OPERATIONS_MANAGER' && <Operations token={session.token} />}
-        {session.role === 'ADMIN' && <><Administration token={session.token} request={request} /><AdminReturns token={session.token} request={request} /><PolicyAdministration token={session.token} request={request} /><AdministrationDirectory token={session.token} request={request} /></>}
+        {session.role === 'ADMIN' && <><Administration token={session.token} request={request} /><AdminReturns token={session.token} request={request} /><PolicyAdministration token={session.token} request={request} /><AdministrationDirectory token={session.token} request={request} /><CommerceMetrics role="admin" token={session.token} request={request} /><DeadLetters token={session.token} request={request} /></>}
       </>}
     </main>
   </>;

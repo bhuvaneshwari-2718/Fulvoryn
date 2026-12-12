@@ -21,24 +21,34 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 class Returns {
-    private static final String RETURN_COLUMNS = "id,order_id,sku,quantity,reason,refund_amount,status";
+    private static final String RETURN_COLUMNS = """
+        id,order_id,sku,quantity,reason,refund_amount,status,
+        (select city from warehouse where warehouse.id=order_return.return_warehouse_id),
+        return_warehouse_id,tracking_reference,disposition,inspection_note
+        """;
     private final JdbcClient db;
     private final PaymentProvider payments;
     private final Orders orders;
+    private final InventoryLedger inventory;
 
-    Returns(JdbcClient db, PaymentProvider payments, Orders orders) {
+    Returns(JdbcClient db, PaymentProvider payments, Orders orders, InventoryLedger inventory) {
         this.db = db;
         this.payments = payments;
         this.orders = orders;
+        this.inventory = inventory;
     }
 
     record Line(String sku, String name, int returnable) {}
-    record ReturnView(String id, String orderId, String sku, int quantity, String reason, BigDecimal refundAmount, String status) {}
+    record ReturnView(String id, String orderId, String sku, int quantity, String reason, BigDecimal refundAmount, String status, String warehouse,
+                      Long warehouseId, String trackingReference, String disposition, String inspectionNote) {}
     record ReturnSummary(List<Line> lines, List<ReturnView> returns) {}
     record Request(@NotBlank @Size(max=32) String sku, @NotNull @Min(1) @Max(99) Integer quantity,
                    @NotBlank @Size(max=255) String reason) {}
     enum Resolution { RECEIVE, REJECT }
     record Resolve(@NotNull Resolution resolution) {}
+    record Dispatch(@NotBlank @Size(max=64) String trackingReference) {}
+    enum Disposition { RESTOCK, WRITE_OFF }
+    record Inspection(@NotNull Disposition disposition, @NotBlank @Size(max=255) String note) {}
     private record PurchasedLine(int quantity, BigDecimal unitPrice) {}
 
     @GetMapping("/api/shop/orders/{order}/returns")
@@ -77,11 +87,13 @@ class Returns {
         String returnId = UUID.randomUUID().toString();
         BigDecimal amount = purchased.unitPrice().multiply(BigDecimal.valueOf(body.quantity()));
         db.sql("""
-            insert into order_return (id,order_id,sku,quantity,reason,refund_amount,status)
-            values (?,?,?,?,?,?,'REQUESTED')
-            """).params(returnId,id,body.sku(),body.quantity(),body.reason().strip(),amount).update();
+            insert into order_return (id,order_id,sku,quantity,reason,refund_amount,status,return_warehouse_id)
+            select ?,?,?,?,?,?,'REQUESTED',min(s.warehouse_id)
+            from shipment s join shipment_line l on l.shipment_id=s.id
+            where s.order_id=? and l.sku=? and s.status='DELIVERED'
+            """).params(returnId,id,body.sku(),body.quantity(),body.reason().strip(),amount,id,body.sku()).update();
         orders.recordEvent(id,customer,"ReturnRequested");
-        return new ReturnView(returnId,id,body.sku(),body.quantity(),body.reason().strip(),amount,"REQUESTED");
+        return read(returnId,false);
     }
 
     @GetMapping("/api/admin/returns")
@@ -117,7 +129,73 @@ class Returns {
         }
         db.sql("update order_return set status=?,resolved_at=current_timestamp(6),resolved_by=? where id=?")
             .params(status,actor,id).update();
-        return new ReturnView(id,order,current.sku(),current.quantity(),current.reason(),current.refundAmount(),status);
+        return read(id,false);
+    }
+
+    @PutMapping("/api/shop/orders/{order}/returns/{returnId}/dispatch")
+    @Transactional
+    ReturnView dispatch(@PathVariable UUID order, @PathVariable UUID returnId, @AuthenticationPrincipal Jwt principal,
+                        @Valid @RequestBody Dispatch body) {
+        long customer = actor(principal);
+        ownedStatus(order.toString(),customer,true);
+        var item = db.sql("select "+RETURN_COLUMNS+" from order_return where id=? and order_id=? for update")
+            .params(returnId.toString(),order.toString()).query(this::map).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Return not found."));
+        String tracking = body.trackingReference().strip();
+        if (item.status().equals("REQUESTED") && tracking.equals(item.trackingReference())) return item;
+        if (!item.status().equals("REQUESTED") || item.trackingReference() != null || item.warehouseId() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This return cannot be marked dispatched.");
+        }
+        db.sql("update order_return set tracking_reference=?,dispatched_at=current_timestamp(6) where id=?")
+            .params(tracking,item.id()).update();
+        orders.recordEvent(item.orderId(),customer,"ReturnDispatched");
+        return read(item.id(),false);
+    }
+
+    @GetMapping("/api/warehouse/returns")
+    List<ReturnView> warehouseReturns(@AuthenticationPrincipal Jwt principal) {
+        return db.sql("select "+RETURN_COLUMNS+"""
+            from order_return where status='REFUNDED' and exists (
+                select 1 from warehouse_assignment a where a.warehouse_id=return_warehouse_id and a.account_id=?
+            ) order by disposition is not null,requested_at desc,id limit 100
+            """).param(actor(principal)).query(this::map).list();
+    }
+
+    @PutMapping("/api/warehouse/returns/{returnId}/inspect")
+    @Transactional
+    ReturnView inspect(@PathVariable UUID returnId, @AuthenticationPrincipal Jwt principal,
+                       @Valid @RequestBody Inspection inspection) {
+        long manager = actor(principal);
+        String id = returnId.toString();
+        String order = db.sql("""
+            select r.order_id from order_return r join warehouse_assignment a on a.warehouse_id=r.return_warehouse_id
+            where r.id=? and a.account_id=?
+            """).params(id,manager).query(String.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Return not found."));
+        db.sql("select id from customer_order where id=? for update").param(order).query(String.class).single();
+        var item = read(id,true);
+        if (!item.status().equals("REFUNDED")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirm receipt and refund before inspecting a return.");
+        }
+        if (inspection.disposition().name().equals(item.disposition())) return item;
+        if (item.disposition() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This inspection is already final.");
+        }
+        if (inspection.disposition() == Disposition.RESTOCK && !inventory.change(item.warehouseId(),item.sku(),
+                item.quantity(),0,InventoryLedger.Movement.RETURN_RESTOCK,id,manager)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"The return cannot be restocked.");
+        }
+        db.sql("""
+            update order_return set disposition=?,inspection_note=?,inspected_by=?,inspected_at=current_timestamp(6)
+            where id=?
+            """).params(inspection.disposition().name(),inspection.note().strip(),manager,id).update();
+        orders.recordEvent(order,manager,inspection.disposition() == Disposition.RESTOCK ? "ReturnRestocked" : "ReturnWrittenOff");
+        return read(id,false);
+    }
+
+    private ReturnView read(String id, boolean lock) {
+        return db.sql("select "+RETURN_COLUMNS+" from order_return where id=?" + (lock ? " for update" : ""))
+            .param(id).query(this::map).single();
     }
 
     private String ownedStatus(String order, long customer, boolean lock) {
@@ -127,7 +205,8 @@ class Returns {
     }
 
     private ReturnView map(ResultSet rs, int row) throws SQLException {
-        return new ReturnView(rs.getString(1),rs.getString(2),rs.getString(3),rs.getInt(4),rs.getString(5),rs.getBigDecimal(6),rs.getString(7));
+        return new ReturnView(rs.getString(1),rs.getString(2),rs.getString(3),rs.getInt(4),rs.getString(5),rs.getBigDecimal(6),rs.getString(7),
+            rs.getString(8),rs.getObject(9,Long.class),rs.getString(10),rs.getString(11),rs.getString(12));
     }
 
     private long actor(Jwt principal) {

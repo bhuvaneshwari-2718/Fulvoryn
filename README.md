@@ -28,7 +28,7 @@ The lab compares six allocation strategies against the same order and five ficti
 Use PowerShell from the repository root. Copy the local environment template if you want the demo accounts. The template values are demo-only and the host port binds to loopback.
 
 ```powershell
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up --build -d --wait
 ```
 
@@ -74,3 +74,7 @@ Operations can search orders and shipments, inspect stored allocation decisions,
 | Warehouse | [Desktop](docs/images/warehouse.png) | [Mobile](docs/images/warehouse-mobile.png) |
 | Administration | [Desktop](docs/images/administration.png) | [Mobile](docs/images/administration-mobile.png) |
 | Fulfilment Lab | [Desktop](docs/images/lab-desktop.png) | [Mobile](docs/images/lab-mobile.png) |
+
+Operations can monitor correlated Kafka delivery and stock-alert transitions. Administrators can audit warehouse assignments and inspect dead letters before replaying a matching original event. Customers can record a return parcel reference, and assigned warehouse managers can restock or write off inspected returns.
+
+[Architecture and event flow](docs/ARCHITECTURE.md) · [Database and migrations](docs/DATABASE.md) · [Testing](docs/TESTING.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [Resume summary](docs/RESUME.md)

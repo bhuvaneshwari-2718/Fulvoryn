@@ -45,6 +45,8 @@ test('anonymous, wrong-role and cross-customer requests are denied', async () =>
   const order = await checkout(user, 'DECLINE');
   const other = await customer();
   await api('shop/orders/' + order.id, { token: other, status: 404 });
+  await api('shop/orders/' + order.id + '/returns', { token: other, status: 404 });
+  await api('shop/cart/FIELD-01', { token: user, method: 'PUT', body: { quantity: -1 }, status: 400 });
   assert.equal((await api('shop/orders/' + order.id, { token: user })).order.status, 'PAYMENT_FAILED');
 });
 

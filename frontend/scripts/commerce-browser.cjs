@@ -111,6 +111,9 @@ async function main() {
     await page.getByLabel('Return reason').fill('Browser return for ' + order.id);
     await page.getByRole('button', { name: 'Request return', exact: true }).click();
     await page.getByText('FIELD-01 × 1 · REQUESTED').waitFor();
+    await page.getByLabel('Return tracking reference').fill('RETURN-' + order.id.slice(0,8));
+    await page.getByRole('button',{name:'Mark return dispatched'}).click();
+    await page.getByText('Tracking RETURN-' + order.id.slice(0,8)).waitFor();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'operations');
     await page.getByRole('heading', { name: 'Orders by status' }).waitFor();
@@ -127,6 +130,8 @@ async function main() {
     await page.getByLabel('Filter inventory').fill('JOURNAL-01');
     await page.getByRole('region', { name: 'Operations inventory' }).getByRole('button', { name: 'View stock history' }).first().click();
     await page.getByRole('heading', { name: 'Inventory movement history' }).waitFor();
+    await page.getByRole('heading',{name:'Order event delivery'}).waitFor();
+    await page.getByRole('heading',{name:'Stock alert event feed'}).waitFor();
     await capture(page,'operations');
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'admin');
@@ -145,10 +150,24 @@ async function main() {
     await page.getByRole('button', { name:'Edit Delhi', exact:true }).click();
     await page.getByRole('button', { name:'Save directory change' }).click();
     await page.getByText('Directory change saved.').waitFor();
+    await page.getByRole('combobox', {name:'Directory',exact:true}).selectOption('accounts');
+    await page.getByLabel('Filter directory').fill('warehouse@');
+    await page.getByRole('button',{name:'Edit warehouse@fulvoryn.example',exact:true}).click();
+    await page.getByRole('button',{name:'Save warehouse access'}).click();
+    await page.getByText('Warehouse access saved.').waitFor();
+    await page.getByRole('heading',{name:'Kafka dead letters'}).waitFor();
     await capture(page,'administration');
     const returnCard = page.locator('article.task').filter({ hasText: 'Browser return for ' + order.id });
     await returnCard.getByRole('button', { name: 'Receive and refund' }).click();
     await returnCard.getByText('FIELD-01 × 1 · REFUNDED').waitFor();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(page,'warehouse');
+    const inspection = page.locator('article.task').filter({hasText:'Browser return for '+order.id});
+    await inspection.getByRole('combobox',{name:'Disposition'}).selectOption('RESTOCK');
+    await inspection.getByLabel('Inspection note').fill('Verified sellable condition');
+    await inspection.getByRole('button',{name:'Record inspection'}).click();
+    await inspection.getByText('RESTOCK · Verified sellable condition').waitFor();
+    await capture(page,'warehouse');
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, 'shopper');
     await page.getByLabel('Search products').fill('Field journal');
@@ -161,7 +180,7 @@ async function main() {
     await page.getByText(/REFUND · SUCCEEDED/).waitFor();
     if (screenshots) await page.screenshot({ path: resolve(screenshots, 'order-refund.png'), fullPage: true });
     assert.deepEqual(errors, []);
-    console.log('Commerce browser flow passed: customer checkout, warehouse dispatch and delivery, customer tracking, operations metrics, admin inventory adjustment, five widths.');
+    console.log('Commerce browser flow passed: customer checkout, warehouse dispatch and delivery, customer tracking, return dispatch and inspection, operations traces, admin assignments, five widths.');
   } finally {
     await browser.close();
   }

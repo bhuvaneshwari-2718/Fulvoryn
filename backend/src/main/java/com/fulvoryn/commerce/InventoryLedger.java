@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class InventoryLedger {
-    enum Movement { RESERVE, CAPTURE, RELEASE, CANCEL, ADJUST, TRANSFER_OUT, TRANSFER_IN }
+    enum Movement { RESERVE, CAPTURE, RELEASE, CANCEL, ADJUST, TRANSFER_OUT, TRANSFER_IN, RETURN_RESTOCK }
     private record Counts(int onHand, int reserved) {}
     private final JdbcClient db;
 
@@ -32,16 +32,23 @@ class InventoryLedger {
             """).params(warehouse,sku,movement.name()).param(reference).params(actor,before.onHand(),onHand,before.reserved(),reserved).update();
         long availableBefore = before.onHand()-before.reserved();
         long available = onHand-reserved;
+        String alert = null;
         if (available <= 3 && availableBefore > 3) {
+            alert = "OPENED";
             db.sql("""
                 insert into low_stock_alert (warehouse_id,sku) values (?,?)
                 on duplicate key update opened_at=current_timestamp(6),resolved_at=null
                 """).params(warehouse,sku).update();
         } else if (available > 3 && availableBefore <= 3) {
+            alert = "RESOLVED";
             db.sql("""
                 update low_stock_alert set resolved_at=current_timestamp(6)
                 where warehouse_id=? and sku=? and resolved_at is null
                 """).params(warehouse,sku).update();
+        }
+        if (alert != null) {
+            db.sql("insert into stock_alert_event (id,warehouse_id,sku,event_type,available) values (?,?,?,?,?)")
+                .params(java.util.UUID.randomUUID().toString(),warehouse,sku,alert,available).update();
         }
         return true;
     }

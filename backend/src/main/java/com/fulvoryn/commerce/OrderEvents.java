@@ -4,7 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
+import java.nio.charset.StandardCharsets;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
@@ -24,12 +27,15 @@ import org.springframework.transaction.annotation.Transactional;
 @EnableScheduling
 class OrderEvents {
     private static final String TOPIC = "fulvoryn.order-events.v1";
-    private static final String DEAD_LETTERS = TOPIC + ".DLT";
+    static final String STOCK = "fulvoryn.stock-alerts.v1";
+    static final String ORDER_DLT = TOPIC + ".DLT";
+    static final String STOCK_DLT = STOCK + ".DLT";
     private final JdbcClient db;
     private final KafkaTemplate<String, String> kafka;
     private final ObjectMapper json;
 
     record Envelope(String id, String orderId, String type, Instant createdAt, int schemaVersion) {}
+    record StockEnvelope(String id, long warehouseId, String sku, String type, int available, Instant createdAt, int schemaVersion) {}
 
     OrderEvents(JdbcClient db, KafkaTemplate<String, String> kafka, ObjectMapper json) {
         this.db = db;
@@ -44,7 +50,17 @@ class OrderEvents {
 
     @Bean
     NewTopic fulfilmentDeadLetters() {
-        return TopicBuilder.name(DEAD_LETTERS).partitions(1).replicas(1).build();
+        return TopicBuilder.name(ORDER_DLT).partitions(1).replicas(1).build();
+    }
+
+    @Bean
+    NewTopic stockAlerts() {
+        return TopicBuilder.name(STOCK).partitions(1).replicas(1).build();
+    }
+
+    @Bean
+    NewTopic stockDeadLetters() {
+        return TopicBuilder.name(STOCK_DLT).partitions(1).replicas(1).build();
     }
 
     @Bean
@@ -53,8 +69,12 @@ class OrderEvents {
         if (delay < 0 || attempts < 0 || attempts > 20) {
             throw new IllegalArgumentException("Invalid order event retry policy.");
         }
-        var recoverer = new DeadLetterPublishingRecoverer(kafka,
-            (record, error) -> new TopicPartition(DEAD_LETTERS, record.partition()));
+        var recoverer = new DeadLetterPublishingRecoverer(kafka,(record,error) -> {
+            if (record.topic().endsWith(".DLT")) {
+                throw new IllegalStateException("Dead-letter recording failed; offset remains retryable.",error);
+            }
+            return new TopicPartition(record.topic()+".DLT",record.partition());
+        });
         recoverer.setFailIfSendResultIsError(true);
         var handler = new DefaultErrorHandler(recoverer, new FixedBackOff(delay, attempts));
         handler.addNotRetryableExceptions(JsonProcessingException.class, UnsupportedEventVersion.class);
@@ -90,4 +110,41 @@ class OrderEvents {
             on duplicate key update id = id
             """).params(event.id(), event.orderId(), event.type()).update();
     }
+    @Scheduled(fixedDelay = 2000)
+    @Transactional
+    public void publishStockAlerts() throws Exception {
+        var pending = db.sql("""
+            select id,warehouse_id,sku,event_type,available,created_at from stock_alert_event
+            where published_at is null order by created_at,id limit 20 for update skip locked
+            """).query((rs,index) -> new StockEnvelope(rs.getString(1),rs.getLong(2),rs.getString(3),
+                rs.getString(4),rs.getInt(5),rs.getTimestamp(6).toInstant(),1)).list();
+        for (StockEnvelope event : pending) {
+            kafka.send(STOCK,event.warehouseId()+":"+event.sku(),json.writeValueAsString(event)).get(6,TimeUnit.SECONDS);
+            db.sql("update stock_alert_event set published_at=current_timestamp(6) where id=?").param(event.id()).update();
+        }
+    }
+
+    @KafkaListener(topics = STOCK, groupId = "fulvoryn-stock-alerts")
+    public void consumeStockAlert(String message) throws JsonProcessingException {
+        var event = json.readValue(message,StockEnvelope.class);
+        if (event.schemaVersion() != 1) throw new UnsupportedEventVersion();
+        db.sql("""
+            update stock_alert_event set consumed_at=coalesce(consumed_at,current_timestamp(6))
+            where id=? and warehouse_id=? and sku=? and event_type=? and available=?
+            """).params(event.id(),event.warehouseId(),event.sku(),event.type(),event.available()).update();
+    }
+
+    @KafkaListener(topics = {ORDER_DLT,STOCK_DLT}, groupId = "fulvoryn-dead-letter-inspection")
+    public void storeDeadLetter(ConsumerRecord<String,String> record) {
+        var failure = record.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_FQCN);
+        String type = failure == null ? null : new String(failure.value(),StandardCharsets.UTF_8);
+        String payload = record.value();
+        db.sql("""
+            insert into event_dead_letter (topic,kafka_partition,kafka_offset,payload,failure_type)
+            values (?,?,?,?,?) on duplicate key update id=id
+            """).params(record.topic(),record.partition(),record.offset())
+            .param(payload == null ? null : payload.substring(0,Math.min(12000,payload.length())))
+            .param(type == null ? null : type.substring(0,Math.min(255,type.length()))).update();
+    }
+
 }

@@ -15,3 +15,6 @@
 - Why version allocation policies? Editing the active policy creates a new immutable version. Operations can still explain an older order using the weights, strategy, candidate scores and explanation saved at checkout.
 
 - Why put alert state and history in the stock transaction? A failed checkout or stock adjustment must roll back its journal and alerts along with inventory. A single stock writer records the change against the locked counts.
+
+- Why separate refund from restock? A refund settles payment. Only an assigned warehouse manager can inspect the item and restore sellable stock. The return row lock makes repeated inspection requests safe.
+- Why replay a canonical outbox record? The dead letter can contain invalid or damaged payload data. Replay starts from the stored original, uses the same event ID, and records the administrator who requested it.

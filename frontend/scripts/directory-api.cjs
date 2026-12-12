@@ -67,3 +67,25 @@ test('catalog and warehouse changes are visible, auditable and preserve prior re
     await write(warehouse.capacity);
   }
 });
+
+test('administrators can replace warehouse assignments and existing sessions observe the new scope', async () => {
+  const { token: admin } = await login('admin');
+  const { token: mumbai } = await login('warehouse');
+  const { token: ops } = await login('operations');
+  const accounts = await api('admin/directory/accounts?search=warehouse%40', { token: admin });
+  const account = accounts.find(row => row.email === 'warehouse@fulvoryn.example');
+  const path = 'admin/directory/accounts/' + account.id + '/warehouses';
+  const original = await api(path, { token: admin });
+  const put = (token, warehouseIds, status = 200) => api(path, { token, method: 'PUT', body: { warehouseIds }, status });
+  await put(ops, [5], 403);
+  await put(admin, [9999], 400);
+  await put(admin, [5]);
+  try {
+    const stock = (await api('warehouse/inventory', { token: mumbai })).stock;
+    assert.ok(stock.length > 0 && stock.every(row => row.city === 'Delhi'));
+    const changes = await api('admin/directory/audit', { token: admin });
+    assert.ok(changes.some(row => row.identifier === String(account.id) && row.summary.startsWith('Warehouse assignments')));
+  } finally {
+    await put(admin, original);
+  }
+});

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { OrderTrace } from './event-operations';
 
 type Api = <T>(path: string, token?: string, method?: string, body?: unknown) => Promise<T>;
 type Order = { id: string; destination: string; status: string; createdAt: string; promisedDeliveryAt: string | null };
@@ -83,6 +84,7 @@ export function OperationsOrders({ token, request, inspect }: { token: string; r
       <ul>{detail.data.payments.map(payment => <li key={payment.reference}>
         {payment.kind} · {payment.outcome} · {money.format(payment.amount)}</li>)}</ul>
       <ol>{detail.data.timeline.map((event, index) => <li key={index}>{event}</li>)}</ol>
+      <OrderTrace order={orderId} token={token} request={request} />
     </div>}
   </section>;
 }

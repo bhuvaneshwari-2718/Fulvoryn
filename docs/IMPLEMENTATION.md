@@ -34,13 +34,17 @@
 - [x] Exercise payment settlement during a transient Kafka outage and verify queued event delivery after recovery.
 - [x] Verify and capture desktop and mobile views for all five application experiences in Linux.
 
-## Remaining acceptance work
+- [x] Add audited administrative warehouse assignments that apply to live warehouse sessions.
+- [x] Track return parcels, inspect at the assigned warehouse, and restock sellable returns once.
+- [x] Deliver deduplicated stock alerts through Kafka and expose shipment, payments and on-time delivery analytics.
+- [x] Correlate event delivery and enable administrator-only replay from the original outbox.
 
-| Area | Outstanding work |
-| --- | --- |
-| Security | Warehouse assignment administration, expanded authorization coverage, live rolling-rotation verification across replicas, and trusted per-client proxy rate limits for hosted use. |
-| Catalog and customer experiences | Add return shipping logistics, warehouse inspection and disposition. |
-| Payments and inventory | Add event-driven delivery for low-stock notifications. External provider integration is outside the sandbox workflow. |
-| Operations, Warehouse and Admin | Add warehouse assignment administration, remaining dashboard analytics and management modules, and warehouse return inspection and disposition. |
-| Kafka and auditing | Add operational alert consumers, richer event tracing, and dead-letter replay tooling. |
-| Lab and release | Add comprehensive error response examples, full JUnit integration and frontend component suites, role-wide accessibility review and browser coverage, Java dependency audit, Windows Docker Desktop verification, and a PR after acceptance. |
+- [x] Run the React component suite, API acceptance suite, Playwright walkthrough, and automated accessibility checks at desktop and mobile widths.
+
+## Outstanding release checks
+
+- Windows Docker Desktop startup has not been run in this Linux environment. The bundled cloud build hit disk exhaustion, while Linux Compose with host-built artifacts passed its health checks.
+- Full Java dependency vulnerability scanning remains pending because the cloud proxy blocks the OSV and NVD feeds.
+- The shared environment contains the written design requirements. Pixel comparison against a separate approved mockup image was not available.
+- Hosted per-client proxy trust and live JWT key rotation across replicas require a hosted deployment.
+- Return parcel references are recorded manually. No external carrier, label purchase, or pickup service is configured.

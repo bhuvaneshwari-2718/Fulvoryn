@@ -84,3 +84,10 @@ tr.selected{background:#f3e6d9}
 .policy-weights input{width:100%}
 .directory-list{max-height:360px;overflow:auto;margin:8px 0}
 .directory-list .task>div{min-width:0;overflow-wrap:anywhere}
+.event-payload{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:0;max-height:200px;overflow:auto}
+.ops-panel .task>div{min-width:0;overflow-wrap:anywhere}
+.skip-link{position:absolute;left:12px;top:8px;z-index:10;padding:8px 12px;background:#fffdf7;color:#193c2c;transform:translateY(-200%)}
+.skip-link:focus{transform:none}
+/* Long option labels must not determine the width of a filter-grid column. */
+.filter-row label,.filter-row input,.filter-row select{min-width:0}
+.filter-row input,.filter-row select{width:100%}

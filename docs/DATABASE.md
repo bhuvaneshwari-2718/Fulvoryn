@@ -28,3 +28,5 @@ Checkout locks the customer row before touching the cart. It locks the small net
 `V11__allocation_policies.sql` adds immutable policy versions and a single active pointer. New orders link to the exact policy used at checkout and record their effective delivery limit and promised delivery timestamp. Older orders retain their decision snapshots.
 
 `V12__inventory_history.sql` adds the movement journal and alert state. It seeds current low-stock alerts without rewriting historical inventory. `V13__administrative_management.sql` adds account/product visibility flags and an administrative change audit.
+
+`V14__return_logistics.sql` adds the return destination, parcel reference and warehouse inspection. It derives destinations for eligible historical returns without replacing their ledger entries. `V15__event_operations.sql` adds the stock-alert outbox and durable dead-letter records keyed by Kafka topic, partition and offset.

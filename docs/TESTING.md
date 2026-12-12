@@ -6,6 +6,7 @@ Use a fresh, separately named Compose project for integration tests. The test fi
 mvn -B -f backend/pom.xml verify
 npm --prefix frontend ci
 npm --prefix frontend run lint
+npm --prefix frontend run test
 npm --prefix frontend run build
 ```
 
@@ -27,4 +28,22 @@ The enterprise checks use `workspaces-api.cjs` for order and shipment search, mo
 
 Set `COMPOSE_PROJECT_NAME` and `FULVORYN_URL` for a disposable, already running test project, then run `bash scripts/verify-broker-outage.sh`. The check stops only that project's Kafka service. It verifies that a deferred sandbox payment settles once while Kafka is offline and that the committed events reach the inbox after restarting Kafka. The script preserves all volumes.
 
-The acceptance run passed 10 Java tests and 22 distinct live API cases across the verified phases. Playwright verified the five application experiences, including checkout, warehouse dispatch and receipt, customer returns, operations inspection, policy publication and directory settings. The storefront and Lab were checked at five viewport widths, and the operational workspaces were captured and checked for overflow at 375px. All five Linux Compose services became healthy with host-built artifacts. Frontend audit reported zero known npm vulnerabilities. A full Java dependency audit and Windows Docker Desktop verification remain pending.
+## Release audit commands
+
+With an isolated Compose project healthy and its demo password exported, run:
+
+```bash
+node --test --test-concurrency=1 frontend/scripts/*-api.cjs
+node frontend/scripts/commerce-browser.cjs
+node frontend/scripts/accessibility-browser.cjs
+node frontend/scripts/smoke.cjs
+bash scripts/verify-events.sh
+bash scripts/verify-dead-letter.sh
+bash scripts/verify-broker-outage.sh
+```
+
+The API suite runs sequentially because tests share demo accounts, stock and allocation policies. It verifies real MySQL transactions and sends failed or repeated events to the real Kafka broker. The React suite uses Vitest, Testing Library and jsdom.
+
+The final Linux run passed 10 Java tests, 25 live API cases, and 4 React component tests. Frontend lint, type checking, and production packaging passed. The npm audit reported zero known vulnerabilities after the Vitest update. The Playwright walkthrough and Lab scenarios passed. The accessibility script reported no axe violations for the selected WCAG A/AA rules on the five tested screens at 375px and 1440px, and keyboard activation of the skip link reached the main content. This covers the tested screens and rules.
+
+All five services passed Linux Compose health checks using host-built artifacts. A separate bundled source-build attempt exhausted the cloud builder's disk. Windows Docker Desktop remains unverified. OSV and NVD returned proxy denials, so the full Java audit remains outstanding.

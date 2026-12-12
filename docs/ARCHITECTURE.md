@@ -11,3 +11,26 @@ After transaction commit, a scheduled publisher sends outbox envelopes to Kafka.
 The Kafka consumer retries processing errors twice at one-second intervals by default. Set `FULVORYN_KAFKA_RETRY_ATTEMPTS` and `FULVORYN_KAFKA_RETRY_DELAY_MS` on the API to adjust the policy. Invalid JSON and unsupported schema versions go directly to `fulvoryn.order-events.v1.DLT`. A failed dead-letter send is surfaced to the listener so the source record can be retried. Automated replay and alerting remain pending.
 
 Inventory mutations use a shared ledger inside the same transaction as the stock change. Movement rows record the previous and new quantities, actor, origin operation and reference. Low-stock alerts open when availability crosses down to three or fewer units and resolve when availability rises above three. Operations can inspect stock history across warehouses. Warehouse history remains assignment-scoped.
+
+## Return logistics and event operations
+
+```mermaid
+flowchart LR
+  Web["React storefront and workspaces"] --> Nginx
+  Nginx --> API["Spring Boot API"]
+  API --> MySQL[("MySQL orders, inventory and audit records")]
+  API --> Redis[("Redis sign-in throttling")]
+  MySQL --> Publisher["Transactional outbox workers"]
+  Publisher --> Kafka
+  Kafka --> Inbox["Idempotent inbox and alert consumer"]
+  Inbox --> MySQL
+  Kafka --> DLT["Dead-letter topics"]
+  DLT --> Inspect["Admin inspection and canonical replay"]
+  Inspect --> MySQL
+```
+
+A return is routed to a warehouse that shipped the SKU. The customer can record a parcel reference, or an administrator can record a manual receipt. An assigned manager records the final inspection after receipt and refund. A sellable return adds stock once under a row lock. A write-off records the inspection without increasing inventory.
+
+Inventory commits append Kafka stock-alert events when available stock crosses the alert threshold. Consumers keep the first delivery timestamp for each event ID. Order events correlate by order ID, and stock events correlate by warehouse and SKU. Administrators can requeue the canonical outbox record for an inspected dead letter. Replayed broker payloads never replace stored event content.
+
+Login throttling keeps a peer-wide limit of 60 attempts per minute and a tighter limit of 15 per normalized account and peer. Registration and refresh retain their separate limits. Hosted proxy trust and multi-replica key rotation remain deployment checks.

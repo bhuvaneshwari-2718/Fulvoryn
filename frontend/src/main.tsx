@@ -100,7 +100,7 @@ function Lab({ scenarios }: { scenarios: Scenario[] }) {
         <span>Every Order. The Optimal Route.</span>
       </div>
     </section>
-    <main className="workspace">
+    <main id="main-content" tabIndex={-1} className="workspace">
       <form className="configuration" onSubmit={simulate}>
         <div className="section-heading"><SlidersHorizontal size={18} /><h2>Configure a simulation</h2></div>
         <label>Scenario
@@ -206,7 +206,7 @@ function Lab({ scenarios }: { scenarios: Scenario[] }) {
 function LabPage() {
   const scenarios = useQuery({ queryKey: ['scenarios'], queryFn: () => api<Scenario[]>('scenarios') });
   return <>
-    {scenarios.data ? <Lab scenarios={scenarios.data} /> : <main className="workspace" aria-live="polite">
+    {scenarios.data ? <Lab scenarios={scenarios.data} /> : <main id="main-content" tabIndex={-1} className="workspace" aria-live="polite">
       {scenarios.isError ? <p role="alert">{scenarios.error.message} <button onClick={() => scenarios.refetch()}>Retry</button></p> : <p>Loading scenarios…</p>}
     </main>}
   </>;
@@ -215,6 +215,7 @@ function LabPage() {
 function App() {
   const storefront = window.location.pathname === '/store' || window.location.pathname.startsWith('/store/products/');
   return <>
+    <a className="skip-link" href="#main-content">Skip to content</a>
     <header className="masthead">
       <span className="brand"><Boxes size={23} /> Fulvoryn</span>
       <nav aria-label="Fulvoryn"><a href="/store" aria-current={storefront ? 'page' : undefined}>Storefront</a>

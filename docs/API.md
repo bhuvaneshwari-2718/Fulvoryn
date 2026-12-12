@@ -27,5 +27,11 @@ All paths are served through the same Nginx origin. Protected requests send an A
 | GET `/api/operations/inventory`, `/api/operations/inventory/{warehouse}/{sku}/history` | Operations. Inventory search, open low-stock alerts and stock movement history. |
 | GET `/api/warehouse/inventory/{warehouse}/{sku}/history` | Warehouse manager. View history for an assigned warehouse. |
 | GET/PUT `/api/admin/directory/accounts`, GET/POST/PUT `/api/admin/directory/products`, GET/PUT `/api/admin/directory/warehouses`, GET `/api/admin/directory/audit` | Administrator. Directory PUTs target a resource ID or SKU. Account changes revoke sessions. |
+| GET/PUT `/api/admin/directory/accounts/{id}/warehouses` | Administrator. Replace a warehouse manager's assignment set and audit additions and removals. |
+| PUT `/api/shop/orders/{order}/returns/{returnId}/dispatch` | Customer. Record the parcel reference for an owned return. |
+| GET `/api/warehouse/returns`, PUT `/api/warehouse/returns/{returnId}/inspect` | Warehouse manager. Inspect a received return for an assigned warehouse and record RESTOCK or WRITE_OFF. |
+| GET `/api/operations/events/{order}`, `/api/operations/stock-alert-events` | Operations. Read order correlation and outbox/inbox delivery, and recent consumed stock events. |
+| GET `/api/operations/analytics`, `/api/admin/analytics` | Operations or administrator on their respective route. Read shipment, payment, alert and delivery-promise metrics. |
+| GET `/api/admin/dead-letters`, PUT `/api/admin/dead-letters/{id}/replay` | Administrator. Inspect failed messages and requeue a matching original outbox event once per dead-letter record. |
 
 The running service publishes its OpenAPI JSON at `GET /api/openapi`. The generated spec includes request and response models, public operations, bearer authentication and role requirements for protected routes.

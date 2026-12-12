@@ -59,6 +59,41 @@ class AdministrationDirectory {
         audit(principal,"ACCOUNT",Long.toString(id),"Role "+body.role()+" · "+(body.enabled() ? "Enabled" : "Disabled"));
     }
 
+    record AssignmentChange(@NotNull @Size(max=5) List<@NotNull @Positive Long> warehouseIds) {}
+
+    @GetMapping("/accounts/{id}/warehouses")
+    List<Long> assignments(@PathVariable long id) {
+        return db.sql("select warehouse_id from warehouse_assignment where account_id=? order by warehouse_id")
+            .param(id).query(Long.class).list();
+    }
+
+    @PutMapping("/accounts/{id}/warehouses")
+    @Transactional
+    List<Long> assign(@PathVariable long id, @Valid @RequestBody AssignmentChange change,
+                      @AuthenticationPrincipal Jwt principal) {
+        String role = db.sql("select role from account where id=? for update").param(id).query(String.class).optional()
+            .orElseThrow(() -> missing("Account"));
+        if (!role.equals("WAREHOUSE_MANAGER")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Only warehouse managers can have assignments.");
+        }
+        List<Long> requested = change.warehouseIds().stream().distinct().sorted().toList();
+        if (!db.sql("select id from warehouse").query(Long.class).list().containsAll(requested)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unknown warehouse ID.");
+        }
+        List<Long> previous = assignments(id);
+        if (previous.equals(requested)) return previous;
+        for (long warehouse : previous) {
+            if (!requested.contains(warehouse)) db.sql("delete from warehouse_assignment where account_id=? and warehouse_id=?")
+                .params(id,warehouse).update();
+        }
+        for (long warehouse : requested) {
+            if (!previous.contains(warehouse)) db.sql("insert into warehouse_assignment (account_id,warehouse_id) values (?,?)")
+                .params(id,warehouse).update();
+        }
+        audit(principal,"ACCOUNT",Long.toString(id),"Warehouse assignments "+previous+" → "+requested);
+        return requested;
+    }
+
     @GetMapping("/products")
     List<ProductRow> products(@RequestParam(defaultValue="") @Size(max=80) String search) {
         return db.sql("""
